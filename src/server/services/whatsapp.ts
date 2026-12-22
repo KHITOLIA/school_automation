@@ -91,17 +91,17 @@ export async function getWhatsAppConfig() {
      FROM school_settings WHERE id = 1`
   );
 
-  const provider = config.whatsapp.provider || row?.whatsapp_provider || 'simulator';
+  const provider = (config.whatsapp.provider || row?.whatsapp_provider || 'simulator').trim();
   return {
     provider,
-    verifyToken: config.whatsapp.verifyToken || row?.whatsapp_verify_token || 'edupulse-verify-2026',
-    phoneNumberId: config.whatsapp.phoneNumberId || row?.whatsapp_phone_number_id || '',
-    accessToken: config.whatsapp.accessToken || row?.whatsapp_access_token || '',
+    verifyToken: (config.whatsapp.verifyToken || row?.whatsapp_verify_token || 'edupulse-verify-2026').trim(),
+    phoneNumberId: (config.whatsapp.phoneNumberId || row?.whatsapp_phone_number_id || '').trim(),
+    accessToken: (config.whatsapp.accessToken || row?.whatsapp_access_token || '').trim(),
     templateName: (row?.whatsapp_template_name || '').trim(),
     templateLang: (row?.whatsapp_template_lang || 'en').trim(),
-    twilioSid: config.whatsapp.twilioSid || row?.twilio_account_sid || '',
-    twilioAuthToken: config.whatsapp.twilioAuthToken || row?.twilio_auth_token || '',
-    twilioNumber: config.whatsapp.twilioNumber || row?.twilio_whatsapp_number || '',
+    twilioSid: (config.whatsapp.twilioSid || row?.twilio_account_sid || '').trim(),
+    twilioAuthToken: (config.whatsapp.twilioAuthToken || row?.twilio_auth_token || '').trim(),
+    twilioNumber: (config.whatsapp.twilioNumber || row?.twilio_whatsapp_number || '').trim(),
   };
 }
 
@@ -208,9 +208,8 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
     try {
       const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${waConfig.twilioSid}/Messages.json`;
       const bodyParams = new URLSearchParams();
-      const fromNumber = waConfig.twilioNumber.startsWith('whatsapp:')
-        ? waConfig.twilioNumber
-        : `whatsapp:${normalizePhone(waConfig.twilioNumber)}`;
+      const fromNormalized = normalizePhone(waConfig.twilioNumber);
+      const fromNumber = `whatsapp:${fromNormalized}`;
       const fullBody = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
       const safeBody = fullBody.length > 1580 ? `${fullBody.slice(0, 1575)}...` : fullBody;
 
@@ -237,7 +236,8 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
       const data = (await response.json()) as any;
       if (!response.ok) {
         deliveryStatus = 'failed';
-        errorMessage = data?.message || `Twilio HTTP ${response.status}`;
+        const codePrefix = data?.code ? `[Twilio ${data.code}] ` : '';
+        errorMessage = `${codePrefix}${data?.message || `Twilio HTTP ${response.status}`}`;
       } else {
         deliveryStatus = 'sent';
         providerMessageId = data?.sid || null;

@@ -21,6 +21,15 @@ router.get('/webhooks/whatsapp', async (req, res) => {
   res.status(403).send('Forbidden: Verify token mismatch');
 });
 
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 // Meta Cloud API & Twilio WhatsApp Incoming Webhook (POST)
 router.post('/webhooks/whatsapp', async (req, res) => {
   try {
@@ -74,13 +83,28 @@ router.post('/webhooks/whatsapp', async (req, res) => {
 
     // 2. Twilio WhatsApp Webhook format (x-www-form-urlencoded or JSON)
     if (payload.From && payload.Body) {
-      await handleIncomingWhatsAppMessage({
+      const waConfig = await getWhatsAppConfig();
+      const canUseTwilioRest =
+        waConfig.provider === 'twilio' && Boolean(waConfig.twilioSid && waConfig.twilioAuthToken && waConfig.twilioNumber);
+
+      const botResult = await handleIncomingWhatsAppMessage({
         rawPhone: String(payload.From),
         contactName: payload.ProfileName ? String(payload.ProfileName) : undefined,
         text: String(payload.Body),
         provider: 'twilio',
         providerMessageId: payload.MessageSid ? String(payload.MessageSid) : undefined,
       });
+
+      // If Twilio REST API wasn't configured/active yet, reply directly via TwiML so parent still receives the bot reply!
+      if (!canUseTwilioRest && botResult.outboundReplies.length > 0) {
+        const xmlMessages = botResult.outboundReplies
+          .filter((m) => m.category !== 'admission_alert')
+          .map((m) => `<Message>${escapeXml(m.body)}</Message>`)
+          .join('');
+        res.status(200).type('text/xml').send(`<Response>${xmlMessages}</Response>`);
+        return;
+      }
+
       res.status(200).type('text/xml').send('<Response></Response>');
       return;
     }
