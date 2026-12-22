@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { normalizePhone } from '../services/whatsapp.js';
 
 const router = Router();
@@ -17,7 +17,7 @@ router.get('/classes', requireAuth, async (_req, res) => {
   res.json({ classes: result.rows });
 });
 
-router.post('/classes', requireAuth, async (req, res) => {
+router.post('/classes', requireAuth, requireRole('admission'), async (req, res) => {
   try {
     const schema = z.object({
       name: z.string().min(1),
@@ -88,7 +88,7 @@ const studentSchema = z.object({
   status: z.enum(['active', 'inactive', 'alumni']).optional(),
 });
 
-router.post('/students', requireAuth, async (req, res) => {
+router.post('/students', requireAuth, requireRole('admission'), async (req, res) => {
   try {
     const parsed = studentSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -123,7 +123,7 @@ router.post('/students', requireAuth, async (req, res) => {
   }
 });
 
-router.put('/students/:id', requireAuth, async (req, res) => {
+router.put('/students/:id', requireAuth, requireRole('admission'), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const d = req.body;
@@ -161,7 +161,7 @@ router.put('/students/:id', requireAuth, async (req, res) => {
   }
 });
 
-router.delete('/students/:id', requireAuth, async (req, res) => {
+router.delete('/students/:id', requireAuth, requireRole('admission'), async (req, res) => {
   await db.query('DELETE FROM students WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });
@@ -177,7 +177,7 @@ router.get('/students/sample-csv', (_req, res) => {
   res.send(csv);
 });
 
-router.post('/students/import-csv', requireAuth, async (req, res) => {
+router.post('/students/import-csv', requireAuth, requireRole('admission'), async (req, res) => {
   try {
     const csvText = String(req.body.csvText || '').trim();
     if (!csvText) {

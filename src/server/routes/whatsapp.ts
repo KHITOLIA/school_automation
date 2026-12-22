@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { handleIncomingWhatsAppMessage } from '../services/botEngine.js';
 import { runAutomatedJobs } from '../services/scheduler.js';
 import { getWhatsAppConfig, normalizePhone, sendWhatsAppMessage } from '../services/whatsapp.js';
@@ -132,7 +132,7 @@ router.post('/webhooks/whatsapp', async (req, res) => {
 });
 
 // Built-in Live WhatsApp Simulator Endpoint (uses the exact same botEngine!)
-router.post('/simulator/incoming', requireAuth, async (req, res) => {
+router.post('/simulator/incoming', requireAuth, requireRole('admission'), async (req, res) => {
   try {
     const phone = normalizePhone(String(req.body.phone || '+919900112233'));
     const contactName = req.body.contactName ? String(req.body.contactName) : undefined;
@@ -154,7 +154,7 @@ router.post('/simulator/incoming', requireAuth, async (req, res) => {
   }
 });
 
-router.get('/whatsapp/threads', requireAuth, async (_req, res) => {
+router.get('/whatsapp/threads', requireAuth, requireRole('admission'), async (_req, res) => {
   const result = await db.query(
     `SELECT DISTINCT ON (m.phone)
        m.phone,
@@ -178,7 +178,7 @@ router.get('/whatsapp/threads', requireAuth, async (_req, res) => {
   res.json({ threads });
 });
 
-router.get('/whatsapp/threads/:phone', requireAuth, async (req, res) => {
+router.get('/whatsapp/threads/:phone', requireAuth, requireRole('admission'), async (req, res) => {
   const phone = normalizePhone(decodeURIComponent(req.params.phone));
   const messages = await db.query(
     `SELECT * FROM whatsapp_messages WHERE phone = $1 ORDER BY created_at ASC, id ASC`,
@@ -197,7 +197,7 @@ router.get('/whatsapp/threads/:phone', requireAuth, async (req, res) => {
   res.json({ phone, messages: messages.rows, session, student, inquiry });
 });
 
-router.post('/whatsapp/threads/:phone/reply', requireAuth, async (req, res) => {
+router.post('/whatsapp/threads/:phone/reply', requireAuth, requireRole('admission'), async (req, res) => {
   const phone = normalizePhone(decodeURIComponent(req.params.phone));
   const text = String(req.body.text || '').trim();
   if (!text) {
@@ -222,7 +222,7 @@ router.post('/whatsapp/threads/:phone/reply', requireAuth, async (req, res) => {
   res.status(201).json({ message: msg });
 });
 
-router.post('/whatsapp/threads/:phone/toggle-bot', requireAuth, async (req, res) => {
+router.post('/whatsapp/threads/:phone/toggle-bot', requireAuth, requireRole('admission'), async (req, res) => {
   const phone = normalizePhone(decodeURIComponent(req.params.phone));
   const paused = Boolean(req.body.paused);
   await db.query(
@@ -256,7 +256,7 @@ router.get('/whatsapp/logs', requireAuth, async (req, res) => {
   res.json({ logs: logs.rows });
 });
 
-router.post('/automations/run-now', requireAuth, async (_req, res) => {
+router.post('/automations/run-now', requireAuth, requireRole('accounts'), async (_req, res) => {
   const result = await runAutomatedJobs('manual');
   res.json(result);
 });

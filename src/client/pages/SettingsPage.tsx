@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
-import { api } from '../lib/api';
+import { AlertTriangle, Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
+import { api, clearAuth } from '../lib/api';
 
 export const SettingsPage: React.FC = () => {
   const [tab, setTab] = useState<'school' | 'whatsapp' | 'staff'>('school');
@@ -16,6 +16,7 @@ export const SettingsPage: React.FC = () => {
   const [testingWa, setTestingWa] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
+  const [resetText, setResetText] = useState('');
 
   const load = async () => {
     const [sRes, uRes] = await Promise.all([
@@ -333,6 +334,67 @@ export const SettingsPage: React.FC = () => {
             ))}
           </div>
 
+          {/* Facilities Editor */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-bold text-slate-900">Campus Facilities (Auto-replied on WhatsApp)</div>
+              <button
+                type="button"
+                onClick={() =>
+                  setSettings({
+                    ...settings,
+                    facilities_json: [
+                      ...(settings.facilities_json || []),
+                      { title: 'Smart Classrooms', description: 'Digital boards & CCTV enabled rooms' },
+                    ],
+                  })
+                }
+                className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Facility
+              </button>
+            </div>
+            {(settings.facilities_json || []).length === 0 && (
+              <p className="text-xs text-slate-400">No facilities added yet. Click "+ Add Facility" to configure.</p>
+            )}
+            {(settings.facilities_json || []).map((f: any, idx: number) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                <input
+                  value={f.title}
+                  onChange={(e) => {
+                    const next = [...settings.facilities_json];
+                    next[idx].title = e.target.value;
+                    setSettings({ ...settings, facilities_json: next });
+                  }}
+                  placeholder="Facility Title"
+                  className="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  value={f.description}
+                  onChange={(e) => {
+                    const next = [...settings.facilities_json];
+                    next[idx].description = e.target.value;
+                    setSettings({ ...settings, facilities_json: next });
+                  }}
+                  placeholder="Short Description"
+                  className="col-span-7 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSettings({
+                      ...settings,
+                      facilities_json: settings.facilities_json.filter((_: any, i: number) => i !== idx),
+                    })
+                  }
+                  className="col-span-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+
           <button
             type="submit"
             disabled={saving}
@@ -341,6 +403,37 @@ export const SettingsPage: React.FC = () => {
             <Save className="w-4 h-4" />
             {saving ? 'Saving...' : 'Save School Knowledge Base'}
           </button>
+
+          {/* Factory Reset for Fresh Re-Testing */}
+          <div className="bg-rose-50/70 rounded-2xl border border-rose-200 p-5 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-rose-900">
+              <AlertTriangle className="w-4 h-4 text-rose-600" />
+              Factory Reset (Clear All Data & Start From Scratch)
+            </div>
+            <p className="text-xs text-rose-800">
+              Wipes all students, staff, fees, homework, exams, inquiries, and logs so you can test fresh onboarding again.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                value={resetText}
+                onChange={(e) => setResetText(e.target.value)}
+                placeholder='Type "RESET" to confirm'
+                className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs"
+              />
+              <button
+                type="button"
+                disabled={resetText !== 'RESET'}
+                onClick={async () => {
+                  await api.post('/api/settings/factory-reset', { confirmation: 'RESET' });
+                  clearAuth();
+                  window.location.href = '/login';
+                }}
+                className="px-4 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+              >
+                Wipe & Restart Fresh
+              </button>
+            </div>
+          </div>
         </form>
       )}
 

@@ -132,4 +132,35 @@ router.post('/settings/test-whatsapp', requireAuth, requireRole('admin'), async 
   }
 });
 
+router.post('/settings/factory-reset', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    if (req.body.confirmation !== 'RESET') {
+      res.status(400).json({ error: 'Type RESET to confirm wiping all school data.' });
+      return;
+    }
+    await db.exec(`
+      TRUNCATE TABLE
+        automation_runs,
+        whatsapp_messages,
+        fee_invoices,
+        exam_results,
+        notices_diary,
+        study_materials,
+        exams,
+        homework,
+        whatsapp_sessions,
+        admission_inquiries,
+        uploaded_files,
+        students,
+        classes,
+        school_settings,
+        users
+      RESTART IDENTITY CASCADE;
+    `);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Factory reset failed' });
+  }
+});
+
 export default router;

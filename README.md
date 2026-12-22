@@ -32,13 +32,17 @@ npm run dev
 ```
 
 - Frontend runs on `http://localhost:5173`, API on `http://localhost:4000`.
-- When `DATABASE_URL` is omitted locally, an embedded PostgreSQL database (`@electric-sql/pglite`) automatically persists data to `./data/pgdata` and seeds sample data.
+- When `DATABASE_URL` is omitted locally, an embedded PostgreSQL database (`@electric-sql/pglite`) automatically persists data to `./data/pgdata` with **zero dummy data**.
 
-## Demo Accounts
+## First-Time Setup & User Roles
 
-- **Principal / Full Admin**: `admin@schoolpulse.in` / `admin123`
-- **Teacher**: `teacher@schoolpulse.in` / `teacher123`
-- **Admissions Desk**: `admissions@schoolpulse.in` / `admission123`
+On first launch (when no users exist), opening `/login` launches the **First-Time School Setup Wizard** to create your **Admin** account and **School Profile**.
+
+- **Admin (`admin`)**: Principal / School Owner — full control over school fees, bus routes, facilities, WhatsApp API setup, staff creation, scheduler, and all modules.
+- **Admission Desk (`admission`)**: Counselor — manages WhatsApp Bot & Inbox, Admission Leads, and student enrollment.
+- **Teacher (`teacher`)**: Faculty — publishes daily homework, exam schedules, exam sheets/worksheets, daily diary/notices/PTMs, and subject-wise marks.
+- **Accounts (`accounts`)**: Accountant — creates fee invoices, records fee payments (auto-sending receipts), and manages fee reminders.
+- **Parents & Students**: Do **not** need app logins — they interact directly via **WhatsApp** plus public `/apply/:token` and `/report-card/:token` links.
 
 ## Production Deployment
 

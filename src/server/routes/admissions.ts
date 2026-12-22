@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getPublicBaseUrl, normalizePhone, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
-router.get('/admissions', requireAuth, async (req, res) => {
+router.get('/admissions', requireAuth, requireRole('admission'), async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : '';
   const params: unknown[] = [];
   let where = '';
@@ -21,7 +21,7 @@ router.get('/admissions', requireAuth, async (req, res) => {
   res.json({ inquiries: result.rows });
 });
 
-router.post('/admissions', requireAuth, async (req, res) => {
+router.post('/admissions', requireAuth, requireRole('admission'), async (req, res) => {
   try {
     const b = req.body;
     const phone = normalizePhone(String(b.parentWhatsapp || ''));
@@ -73,7 +73,7 @@ router.post('/admissions', requireAuth, async (req, res) => {
   }
 });
 
-router.patch('/admissions/:id', requireAuth, async (req, res) => {
+router.patch('/admissions/:id', requireAuth, requireRole('admission'), async (req, res) => {
   const id = Number(req.params.id);
   const b = req.body;
   const updated = await db.queryOne(
@@ -89,7 +89,7 @@ router.patch('/admissions/:id', requireAuth, async (req, res) => {
   res.json({ inquiry: updated });
 });
 
-router.post('/admissions/:id/send-form', requireAuth, async (req, res) => {
+router.post('/admissions/:id/send-form', requireAuth, requireRole('admission'), async (req, res) => {
   const id = Number(req.params.id);
   const inquiry = await db.queryOne<any>('SELECT * FROM admission_inquiries WHERE id = $1', [id]);
   if (!inquiry) {
@@ -115,7 +115,7 @@ router.post('/admissions/:id/send-form', requireAuth, async (req, res) => {
   res.json({ inquiry: updated, message: msg, formUrl });
 });
 
-router.post('/admissions/:id/convert-to-student', requireAuth, async (req, res) => {
+router.post('/admissions/:id/convert-to-student', requireAuth, requireRole('admission'), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const classId = Number(req.body.classId);

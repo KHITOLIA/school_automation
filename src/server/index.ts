@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import { config } from './config.js';
 import { getDbDriverMode, initDatabase } from './db/client.js';
 import { runMigrations } from './db/schema.js';
-import { seedIfEmpty } from './db/seed.js';
 import { captureBaseUrlFromRequest } from './services/whatsapp.js';
 import { startAutomationScheduler } from './services/scheduler.js';
 
@@ -25,7 +24,6 @@ import whatsappRoutes from './routes/whatsapp.js';
 async function bootstrap() {
   await initDatabase();
   await runMigrations();
-  await seedIfEmpty();
 
   const app = express();
   app.set('trust proxy', 1);

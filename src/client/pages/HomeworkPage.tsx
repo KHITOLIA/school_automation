@@ -88,6 +88,12 @@ export const HomeworkPage: React.FC = () => {
         </div>
       )}
 
+      {classes.length === 0 && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+          No classes found yet. Go to <strong>Students &amp; Parents</strong> to create a class and add students first.
+        </div>
+      )}
+
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Publish Form */}
         <form
@@ -168,7 +174,7 @@ export const HomeworkPage: React.FC = () => {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !classId}
             className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
           >
             <Send className="w-3.5 h-3.5" />

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -78,7 +78,7 @@ router.get('/homework', requireAuth, async (req, res) => {
   res.json({ homework: result.rows });
 });
 
-router.post('/homework', requireAuth, async (req, res) => {
+router.post('/homework', requireAuth, requireRole('teacher'), async (req, res) => {
   try {
     const schema = z.object({
       classId: z.number().int().positive(),
@@ -129,7 +129,7 @@ router.post('/homework', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/homework/:id/resend', requireAuth, async (req, res) => {
+router.post('/homework/:id/resend', requireAuth, requireRole('teacher'), async (req, res) => {
   const hw = await db.queryOne<any>('SELECT * FROM homework WHERE id = $1', [Number(req.params.id)]);
   if (!hw) {
     res.status(404).json({ error: 'Homework not found' });
@@ -139,7 +139,7 @@ router.post('/homework/:id/resend', requireAuth, async (req, res) => {
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/homework/:id', requireAuth, async (req, res) => {
+router.delete('/homework/:id', requireAuth, requireRole('teacher'), async (req, res) => {
   await db.query('DELETE FROM homework WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });

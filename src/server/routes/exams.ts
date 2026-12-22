@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -109,7 +109,7 @@ router.get('/exams', requireAuth, async (_req, res) => {
   res.json({ exams: result.rows });
 });
 
-router.post('/exams', requireAuth, async (req, res) => {
+router.post('/exams', requireAuth, requireRole('teacher'), async (req, res) => {
   try {
     const schema = z.object({
       examName: z.string().min(2),
@@ -147,12 +147,12 @@ router.post('/exams', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/exams/:id/remind', requireAuth, async (req, res) => {
+router.post('/exams/:id/remind', requireAuth, requireRole('teacher'), async (req, res) => {
   const sentCount = await dispatchExamReminder(Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/exams/:id', requireAuth, async (req, res) => {
+router.delete('/exams/:id', requireAuth, requireRole('teacher'), async (req, res) => {
   await db.query('DELETE FROM exams WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });
@@ -167,7 +167,7 @@ router.get('/materials', requireAuth, async (_req, res) => {
   res.json({ materials: result.rows });
 });
 
-router.post('/materials', requireAuth, async (req, res) => {
+router.post('/materials', requireAuth, requireRole('teacher'), async (req, res) => {
   try {
     const schema = z.object({
       classId: z.number().int().positive(),
@@ -214,12 +214,12 @@ router.post('/materials', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/materials/:id/share', requireAuth, async (req, res) => {
+router.post('/materials/:id/share', requireAuth, requireRole('teacher'), async (req, res) => {
   const sentCount = await dispatchMaterialWhatsApp(Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/materials/:id', requireAuth, async (req, res) => {
+router.delete('/materials/:id', requireAuth, requireRole('teacher'), async (req, res) => {
   await db.query('DELETE FROM study_materials WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });

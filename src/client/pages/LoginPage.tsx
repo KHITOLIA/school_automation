@@ -1,20 +1,58 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, FileText, GraduationCap, MessageSquareText, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  FileText,
+  GraduationCap,
+  MessageSquareText,
+  Sparkles,
+  UserCheck,
+} from 'lucide-react';
 import { api, saveAuth } from '../lib/api';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@schoolpulse.in');
-  const [password, setPassword] = useState('admin123');
+  const [checking, setChecking] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+
+  // Sign-in state
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  // Fresh onboarding state
+  const [setup, setSetup] = useState({
+    adminName: '',
+    adminEmail: '',
+    adminPassword: '',
+    adminPhone: '',
+    schoolName: '',
+    tagline: '',
+    address: '',
+    phone: '',
+    academicSession: '2026-27',
+    schoolTimings: '8:00 AM – 2:00 PM',
+    upiId: '',
+  });
+
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const performLogin = async (loginEmail: string, loginPass: string) => {
+  useEffect(() => {
+    api
+      .get<{ needsSetup: boolean }>('/api/auth/setup-status')
+      .then((res) => setNeedsSetup(Boolean(res.needsSetup)))
+      .catch(() => setNeedsSetup(false))
+      .finally(() => setChecking(false));
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const res = await api.post('/api/auth/login', { email: loginEmail, password: loginPass });
+      const res = await api.post('/api/auth/login', { email, password });
       saveAuth(res.token, res.user);
       navigate('/');
     } catch (err: any) {
@@ -24,150 +62,249 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSetup = async (e: React.FormEvent) => {
     e.preventDefault();
-    performLogin(email, password);
+    setError('');
+    setLoading(true);
+    try {
+      const res = await api.post('/api/auth/setup', setup);
+      saveAuth(res.token, res.user);
+      navigate('/');
+    } catch (err: any) {
+      setError(err?.message || 'Setup failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-[#F7F8F5] flex flex-col lg:flex-row">
       {/* Left Brand Panel */}
-      <div className="lg:w-1/2 bg-slate-950 text-white p-8 lg:p-14 flex flex-col justify-between">
+      <div className="lg:w-5/12 bg-slate-950 text-white p-8 lg:p-12 flex flex-col justify-between">
         <div>
           <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
             <MessageSquareText className="w-4 h-4" />
-            Complete School WhatsApp Automation System
+            School WhatsApp Automation Suite
           </div>
 
-          <div className="mt-8 flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg">
-              <GraduationCap className="w-7 h-7 text-white" />
+          <div className="mt-7 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg">
+              <GraduationCap className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">EduPulse AI</h1>
-              <p className="text-xs text-slate-400">White-Label Private School Automation Suite</p>
+              <h1 className="text-xl font-bold tracking-tight">EduPulse AI</h1>
+              <p className="text-xs text-slate-400">White-Label School Communication Platform</p>
             </div>
           </div>
 
-          <h2 className="mt-8 text-3xl lg:text-4xl font-bold leading-tight text-white">
-            Automate every admission inquiry & parent communication on WhatsApp.
+          <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-white">
+            {needsSetup
+              ? 'Launch your school automation workspace from scratch.'
+              : 'Automate every admission inquiry & parent update on WhatsApp.'}
           </h2>
-          <p className="mt-4 text-slate-300 text-sm leading-relaxed max-w-xl">
-            From instant auto-replies for fees, transport, and facilities to automated daily homework, exam date & syllabus reminders, worksheets, notices, marks cards, and fee reminders.
+          <p className="mt-3 text-slate-300 text-xs lg:text-sm leading-relaxed">
+            One platform for Admission Inquiry Auto-Replies, Daily Homework, Exam Date & Syllabus Reminders, Worksheets, Diary/Notices, Subject-Wise Marks, and Fee Reminders.
           </p>
 
-          <div className="mt-8 grid sm:grid-cols-2 gap-3 text-xs">
+          <div className="mt-7 space-y-2.5 text-xs">
             {[
-              '24×7 Admission Inquiry Bot & Form Dispatch',
-              'Instant Daily Homework & Worksheet Sharing',
-              'Automated Exam Date & Syllabus Reminders',
-              'Daily Diary, Notices, Holidays & PTM Alerts',
-              'Personalized Subject-Wise Marks & Report Cards',
-              'Automated Fee Due & Overdue Reminders + Receipts',
-            ].map((feat) => (
-              <div key={feat} className="flex items-start gap-2 bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+              { title: 'Admin / Principal', desc: 'Sets up school fees, bus routes, WhatsApp API & staff logins.' },
+              { title: 'Admission Desk', desc: 'Handles WhatsApp parent leads, admission forms & student onboarding.' },
+              { title: 'Teachers', desc: 'Publishes daily homework, worksheets, diary, notices & student marks.' },
+              { title: 'Accounts', desc: 'Generates fee invoices, records payments & sends auto-reminders.' },
+              { title: 'Parents (Zero Login)', desc: 'Everything reaches parents directly on WhatsApp + web links.' },
+            ].map((role) => (
+              <div key={role.title} className="flex items-start gap-2.5 bg-slate-900/90 border border-slate-800 rounded-xl p-3">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span className="text-slate-200">{feat}</span>
+                <div>
+                  <span className="font-semibold text-white">{role.title}: </span>
+                  <span className="text-slate-300">{role.desc}</span>
+                </div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
-          <Link
-            to="/apply"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-500 transition"
-          >
-            <FileText className="w-3.5 h-3.5 text-emerald-400" />
-            Preview Public Admission Form
-          </Link>
-          <Link
-            to="/report-card/rc_aarav_ut1"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-500 transition"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            Preview Sample Report Card
-          </Link>
-        </div>
+        {!needsSetup && (
+          <div className="mt-8 pt-5 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
+            <Link
+              to="/apply"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-500 transition"
+            >
+              <FileText className="w-3.5 h-3.5 text-emerald-400" />
+              Public Parent Admission Form
+            </Link>
+          </div>
+        )}
       </div>
 
-      {/* Right Login Card */}
-      <div className="lg:w-1/2 flex items-center justify-center p-6 lg:p-14">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-          <h3 className="text-xl font-bold text-slate-900">Staff & Admin Sign In</h3>
-          <p className="text-xs text-slate-500 mt-1">Sign in to manage school automations, teachers, and WhatsApp bot.</p>
-
-          {error && (
-            <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-              {error}
+      {/* Right Card */}
+      <div className="lg:w-7/12 flex items-center justify-center p-6 lg:p-12">
+        {checking ? (
+          <div className="text-sm text-slate-500">Checking workspace status...</div>
+        ) : needsSetup ? (
+          <div className="w-full max-w-xl bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+              <Sparkles className="w-3.5 h-3.5" /> First-Time Fresh Setup
             </div>
-          )}
+            <h3 className="text-xl font-bold text-slate-900 mt-2">Create Your School & Admin Account</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Database is completely clean with zero dummy records. Enter your Admin login and School details to begin.
+            </p>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Staff Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
-              />
-            </div>
+            {error && (
+              <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                {error}
+              </div>
+            )}
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
-              />
-            </div>
+            <form onSubmit={handleSetup} className="mt-5 space-y-5">
+              <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <UserCheck className="w-4 h-4 text-emerald-700" />
+                  1. Primary School Admin (Principal / Owner)
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <input
+                    required
+                    placeholder="Admin Full Name *"
+                    value={setup.adminName}
+                    onChange={(e) => setSetup({ ...setup, adminName: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="email"
+                    required
+                    placeholder="Admin Login Email *"
+                    value={setup.adminEmail}
+                    onChange={(e) => setSetup({ ...setup, adminEmail: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Password (min 6 chars) *"
+                    value={setup.adminPassword}
+                    onChange={(e) => setSetup({ ...setup, adminPassword: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Admission Alert WhatsApp (+91...)"
+                    value={setup.adminPhone}
+                    onChange={(e) => setSetup({ ...setup, adminPhone: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
-            >
-              {loading ? 'Signing in...' : 'Sign In to Dashboard'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
+              <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <Building2 className="w-4 h-4 text-emerald-700" />
+                  2. School Identity (Shown on WhatsApp & Report Cards)
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <input
+                    required
+                    placeholder="School Name *"
+                    value={setup.schoolName}
+                    onChange={(e) => setSetup({ ...setup, schoolName: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Board / Tagline (e.g. CBSE K-12)"
+                    value={setup.tagline}
+                    onChange={(e) => setSetup({ ...setup, tagline: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
+                    placeholder="School Helpline Phone *"
+                    value={setup.phone}
+                    onChange={(e) => setSetup({ ...setup, phone: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
+                    placeholder="School Address *"
+                    value={setup.address}
+                    onChange={(e) => setSetup({ ...setup, address: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Academic Session (e.g. 2026-27)"
+                    value={setup.academicSession}
+                    onChange={(e) => setSetup({ ...setup, academicSession: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Fee UPI ID (Optional, e.g. school@icici)"
+                    value={setup.upiId}
+                    onChange={(e) => setSetup({ ...setup, upiId: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
 
-          <div className="mt-6 pt-5 border-t border-slate-200">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-              1-Click Demo Role Access
-            </div>
-            <div className="grid grid-cols-3 gap-2">
               <button
-                type="button"
-                onClick={() => performLogin('admin@schoolpulse.in', 'admin123')}
-                className="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-left transition cursor-pointer"
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
               >
-                <div className="text-xs font-bold text-slate-800">Principal</div>
-                <div className="text-[10px] text-slate-500 truncate">Full Admin</div>
+                {loading ? 'Initializing Fresh Workspace...' : 'Create Admin & Launch Clean Workspace'}
+                <ArrowRight className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => performLogin('teacher@schoolpulse.in', 'teacher123')}
-                className="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-left transition cursor-pointer"
-              >
-                <div className="text-xs font-bold text-slate-800">Teacher</div>
-                <div className="text-[10px] text-slate-500 truncate">HW & Marks</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => performLogin('admissions@schoolpulse.in', 'admission123')}
-                className="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-left transition cursor-pointer"
-              >
-                <div className="text-xs font-bold text-slate-800">Admission</div>
-                <div className="text-[10px] text-slate-500 truncate">Leads & Desk</div>
-              </button>
-            </div>
+            </form>
           </div>
-        </div>
+        ) : (
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
+            <h3 className="text-xl font-bold text-slate-900">Staff & Admin Sign In</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Sign in with your Admin, Teacher, Admission Desk, or Accounts credentials.
+            </p>
+
+            {error && (
+              <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="mt-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Staff Email</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="name@yourschool.in"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Enter password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+              >
+                {loading ? 'Signing in...' : 'Sign In to Dashboard'}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

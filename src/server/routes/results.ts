@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -100,7 +100,7 @@ router.get('/results', requireAuth, async (req, res) => {
   res.json({ results: result.rows });
 });
 
-router.post('/results', requireAuth, async (req, res) => {
+router.post('/results', requireAuth, requireRole('teacher'), async (req, res) => {
   try {
     const schema = z.object({
       examCycle: z.string().min(2),
@@ -190,7 +190,7 @@ router.post('/results', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/results/:id/send', requireAuth, async (req, res) => {
+router.post('/results/:id/send', requireAuth, requireRole('teacher'), async (req, res) => {
   const ok = await sendResultWhatsApp(Number(req.params.id));
   if (!ok) {
     res.status(404).json({ error: 'Result not found' });
@@ -199,7 +199,7 @@ router.post('/results/:id/send', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/results/bulk-publish', requireAuth, async (req, res) => {
+router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), async (req, res) => {
   const examCycle = typeof req.body.examCycle === 'string' ? req.body.examCycle.trim() : '';
   const classId = req.body.classId ? Number(req.body.classId) : null;
 

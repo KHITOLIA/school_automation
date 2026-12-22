@@ -69,47 +69,64 @@ function buildMainMenu(settings: SchoolSettings): string {
     `5️⃣ *Admission Process & Apply Now*`,
     `6️⃣ *Speak to Admission Counselor*`,
     '',
-    `💡 _Tip: You can type directly like "Class 5 fees", "bus route Noida", or "I want admission"!_`,
+    `💡 _Tip: You can type directly like "fees", "bus route", or "I want admission"!_`,
   ].join('\n');
 }
 
 function formatFeesReply(settings: SchoolSettings): string {
-  const lines = settings.fee_structure_json.map(
+  const slabs = Array.isArray(settings.fee_structure_json) ? settings.fee_structure_json : [];
+  if (slabs.length === 0) {
+    return [
+      `💰 *${settings.school_name} — Fee Details (${settings.academic_session})*`,
+      '',
+      `Fee slabs are customized per class. Please reply *APPLY* or *6* so our Admissions Counselor can share the exact fee sheet for your child's class!`,
+    ].join('\n');
+  }
+  const lines = slabs.map(
     (f) =>
-      `• *${f.classGroup}*: Tuition ₹${f.tuitionQuarterly.toLocaleString('en-IN')}/quarter | Admission ₹${f.admissionFee.toLocaleString('en-IN')} (one-time) | Annual ₹${f.annualCharges.toLocaleString('en-IN')}`
+      `• *${f.classGroup}*: Tuition ₹${Number(f.tuitionQuarterly || 0).toLocaleString('en-IN')}/quarter | Admission ₹${Number(f.admissionFee || 0).toLocaleString('en-IN')} | Annual ₹${Number(f.annualCharges || 0).toLocaleString('en-IN')}`
   );
   return [
     `💰 *${settings.school_name} — Fee Structure (${settings.academic_session})*`,
     '',
     ...lines,
     '',
-    `🚌 *Transport*: ₹1,400 – ₹2,400/month depending on route distance.`,
-    `🎓 *Scholarships*: ${settings.admission_process_json.scholarshipInfo}`,
+    settings.admission_process_json?.scholarshipInfo ? `🎓 *Scholarships*: ${settings.admission_process_json.scholarshipInfo}` : '',
     '',
     `Would you like to apply or get the Admission Form on WhatsApp? Reply *APPLY* or *5*.`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 function formatTransportReply(settings: SchoolSettings): string {
-  const routes = settings.transport_routes_json.map(
-    (r) => `🚌 *${r.routeName}*\n   Stops: ${r.stops}\n   Fee: ₹${r.monthlyFee.toLocaleString('en-IN')}/month (${r.busFeatures})`
+  const list = Array.isArray(settings.transport_routes_json) ? settings.transport_routes_json : [];
+  if (list.length === 0) {
+    return [
+      `🚌 *School Bus & Transport — ${settings.school_name}*`,
+      '',
+      `Please reply *APPLY* or share your area/locality so our transport desk can confirm bus pickup availability!`,
+    ].join('\n');
+  }
+  const routes = list.map(
+    (r) => `🚌 *${r.routeName}*\n   Stops: ${r.stops}\n   Fee: ₹${Number(r.monthlyFee || 0).toLocaleString('en-IN')}/month${r.busFeatures ? ` (${r.busFeatures})` : ''}`
   );
   return [
-    `🚌 *Safe GPS-Tracked School Transport*`,
+    `🚌 *School Transport Routes*`,
     '',
     ...routes,
     '',
-    `All buses have live parent GPS tracking, female attendant, and CCTV cameras.`,
     `Reply *APPLY* or *5* to register your child & reserve a bus seat!`,
   ].join('\n');
 }
 
 function formatFacilitiesReply(settings: SchoolSettings): string {
-  const items = settings.facilities_json.map((f) => `✅ *${f.title}*: ${f.description}`);
+  const list = Array.isArray(settings.facilities_json) ? settings.facilities_json : [];
+  const items = list.map((f) => `✅ *${f.title}*: ${f.description}`);
   return [
     `🏫 *Campus & Facilities at ${settings.school_name}*`,
     '',
-    ...items,
+    ...(items.length ? items : [`• Modern Classrooms, Safety & Parent WhatsApp Connect`]),
     '',
     `⏰ *School Timings*: ${settings.school_timings}`,
     `📍 *Address*: ${settings.address}`,
@@ -118,37 +135,40 @@ function formatFacilitiesReply(settings: SchoolSettings): string {
   ].join('\n');
 }
 
-function formatClassesReply(settings: SchoolSettings): string {
+async function formatClassesReply(settings: SchoolSettings): Promise<string> {
+  const clsRows = await db.query<{ name: string }>('SELECT DISTINCT name FROM classes ORDER BY name ASC');
+  const classLine =
+    clsRows.rows.length > 0
+      ? `• *Available Classes*: ${clsRows.rows.map((c) => c.name).join(', ')}`
+      : `• *Classes*: Contact our Admissions Desk for available grades & sections.`;
+
   return [
-    `📚 *Classes & Academic Curriculum (${settings.academic_session})*`,
+    `📚 *Classes & Timings — ${settings.school_name} (${settings.academic_session})*`,
     '',
-    `• *Pre-Primary*: Nursery, LKG, UKG (Activity & Montessori Blend)`,
-    `• *Primary Wing*: Class 1 to Class 5 (CBSE Foundation + Coding & Robotics)`,
-    `• *Middle Wing*: Class 6 to Class 8 (STEM Labs, Olympiad & Sports)`,
-    `• *Senior Wing*: Class 9 to Class 12 (Science, Commerce & Humanities)`,
-    '',
-    `⏰ *Timings*: ${settings.school_timings}`,
-    `👩‍🏫 *Student-Teacher Ratio*: 25:1 with daily WhatsApp homework & progress updates.`,
+    classLine,
+    `⏰ *School Timings*: ${settings.school_timings}`,
+    `📲 *Parent Updates*: Daily homework, exam reminders, marks cards & notices on WhatsApp.`,
     '',
     `Reply *1* for Fees or *APPLY* to receive the Admission Form!`,
   ].join('\n');
 }
 
 function formatAdmissionProcessReply(settings: SchoolSettings): string {
-  const steps = settings.admission_process_json.steps.map((s, idx) => `${idx + 1}. ${s}`);
-  const docs = settings.admission_process_json.documents.map((d) => `• ${d}`);
+  const proc = settings.admission_process_json || { steps: [], documents: [], ageCriteria: '', scholarshipInfo: '' };
+  const steps = (proc.steps || []).map((s, idx) => `${idx + 1}. ${s}`);
+  const docs = (proc.documents || []).map((d) => `• ${d}`);
   return [
     `📝 *Admission Process (${settings.academic_session})*`,
     '',
-    ...steps,
+    ...(steps.length ? steps : ['1. Submit your inquiry & online Admission Form on WhatsApp.']),
     '',
-    `*Documents Required:*`,
-    ...docs,
-    '',
-    `*Age Criteria:* ${settings.admission_process_json.ageCriteria}`,
+    ...(docs.length ? [`*Documents Required:*`, ...docs, ''] : []),
+    proc.ageCriteria ? `*Age Criteria:* ${proc.ageCriteria}` : '',
     '',
     `✨ *Ready to apply?* Just reply *APPLY* and I will collect your quick details and send your instant Admission Form link!`,
-  ].join('\n');
+  ]
+    .filter((x) => x !== undefined)
+    .join('\n');
 }
 
 async function tryGeminiAnswer(question: string, settings: SchoolSettings): Promise<string | null> {
@@ -569,7 +589,7 @@ export async function handleIncomingWhatsAppMessage(opts: {
       existingInquiryId: session.last_inquiry_id,
     });
     await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
-    await sendReply(formatClassesReply(settings));
+    await sendReply(await formatClassesReply(settings));
     return { inboundMessage, outboundReplies };
   }
 

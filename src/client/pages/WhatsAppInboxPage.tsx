@@ -10,11 +10,11 @@ export const WhatsAppInboxPage: React.FC = () => {
   const [session, setSession] = useState<any>(null);
   const [student, setStudent] = useState<any>(null);
   const [inquiry, setInquiry] = useState<any>(null);
-  const [schoolName, setSchoolName] = useState('Delhi Heritage Public School');
+  const [schoolName, setSchoolName] = useState('School WhatsApp');
 
   // Simulator controls
-  const [simPhone, setSimPhone] = useState('+919900112233');
-  const [simName, setSimName] = useState('Priya Kapoor (Prospective Parent)');
+  const [simPhone, setSimPhone] = useState('+919000000001');
+  const [simName, setSimName] = useState('Test Parent');
   const [simInput, setSimInput] = useState('');
   const [simSending, setSimSending] = useState(false);
 
@@ -134,27 +134,33 @@ export const WhatsAppInboxPage: React.FC = () => {
             <span className="text-xs font-bold text-slate-700">Recent Chats ({threads.length})</span>
           </div>
           <div className="divide-y divide-slate-100 max-h-[560px] overflow-y-auto">
-            {threads.map((t) => (
-              <button
-                key={t.phone}
-                onClick={() => {
-                  setSelectedPhone(t.phone);
-                  setSimPhone(t.phone);
-                  setSimName(t.display_name || t.phone);
-                  loadThreadDetail(t.phone);
-                }}
-                className={`w-full text-left p-3.5 hover:bg-slate-50 transition cursor-pointer ${
-                  selectedPhone === t.phone ? 'bg-emerald-50/80 border-l-4 border-l-emerald-600' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-900 truncate">{t.display_name}</span>
-                  <span className="text-[10px] text-slate-400 shrink-0">{formatDateTime(t.last_at)}</span>
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">{t.phone}</div>
-                <p className="text-[11px] text-slate-600 mt-1 line-clamp-1">{t.last_message}</p>
-              </button>
-            ))}
+            {threads.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400">
+                No WhatsApp conversations yet. Send "Hi" in the right-hand Parent Simulator to start your first test!
+              </div>
+            ) : (
+              threads.map((t) => (
+                <button
+                  key={t.phone}
+                  onClick={() => {
+                    setSelectedPhone(t.phone);
+                    setSimPhone(t.phone);
+                    setSimName(t.display_name || t.phone);
+                    loadThreadDetail(t.phone);
+                  }}
+                  className={`w-full text-left p-3.5 hover:bg-slate-50 transition cursor-pointer ${
+                    selectedPhone === t.phone ? 'bg-emerald-50/80 border-l-4 border-l-emerald-600' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900 truncate">{t.display_name}</span>
+                    <span className="text-[10px] text-slate-400 shrink-0">{formatDateTime(t.last_at)}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">{t.phone}</div>
+                  <p className="text-[11px] text-slate-600 mt-1 line-clamp-1">{t.last_message}</p>
+                </button>
+              ))
+            )}
           </div>
         </div>
 

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -51,7 +51,7 @@ async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
   return true;
 }
 
-router.get('/fees', requireAuth, async (req, res) => {
+router.get('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : '';
   const params: unknown[] = [];
   const where = status && status !== 'all' ? (params.push(status), 'WHERE f.status = $1') : '';
@@ -84,7 +84,7 @@ router.get('/fees', requireAuth, async (req, res) => {
   res.json({ invoices: invoices.rows, summary });
 });
 
-router.post('/fees', requireAuth, async (req, res) => {
+router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
   try {
     const schema = z.object({
       mode: z.enum(['single', 'class']).default('single'),
@@ -151,7 +151,7 @@ router.post('/fees', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/fees/:id/pay', requireAuth, async (req, res) => {
+router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, res) => {
   const id = Number(req.params.id);
   const amount = Number(req.body.amount);
   const paymentMethod = String(req.body.paymentMethod || 'UPI');
@@ -202,12 +202,12 @@ router.post('/fees/:id/pay', requireAuth, async (req, res) => {
   res.json({ invoice: updated });
 });
 
-router.post('/fees/:id/remind', requireAuth, async (req, res) => {
+router.post('/fees/:id/remind', requireAuth, requireRole('accounts'), async (req, res) => {
   const ok = await dispatchFeeReminder(Number(req.params.id));
   res.json({ ok });
 });
 
-router.post('/fees/remind-all-due', requireAuth, async (_req, res) => {
+router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), async (_req, res) => {
   const dueInvoices = await db.query<{ id: number }>(
     `SELECT f.id FROM fee_invoices f
      JOIN students s ON s.id = f.student_id

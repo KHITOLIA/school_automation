@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -87,7 +87,7 @@ router.get('/notices', requireAuth, async (req, res) => {
   res.json({ notices: result.rows });
 });
 
-router.post('/notices', requireAuth, async (req, res) => {
+router.post('/notices', requireAuth, requireRole('teacher'), async (req, res) => {
   try {
     const schema = z.object({
       category: z.enum(['daily_diary', 'important_notice', 'holiday', 'ptm', 'event']),
@@ -144,12 +144,12 @@ router.post('/notices', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/notices/:id/send-now', requireAuth, async (req, res) => {
+router.post('/notices/:id/send-now', requireAuth, requireRole('teacher'), async (req, res) => {
   const sentCount = await dispatchNoticeWhatsApp(Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/notices/:id', requireAuth, async (req, res) => {
+router.delete('/notices/:id', requireAuth, requireRole('teacher'), async (req, res) => {
   await db.query('DELETE FROM notices_diary WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });

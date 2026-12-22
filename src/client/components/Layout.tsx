@@ -20,31 +20,36 @@ import {
 } from 'lucide-react';
 import { clearAuth, getStoredUser, api } from '../lib/api';
 
-const navGroups = [
+type UserRole = 'admin' | 'teacher' | 'admission' | 'accounts';
+
+const navGroups: Array<{
+  label: string;
+  items: Array<{ to: string; label: string; icon: any; end?: boolean; roles: UserRole[] }>;
+}> = [
   {
     label: 'Command Center',
     items: [
-      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/whatsapp', label: 'WhatsApp Bot & Inbox', icon: MessageSquareText },
-      { to: '/admissions', label: 'Admission Leads', icon: UserPlus },
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, roles: ['admin', 'teacher', 'admission', 'accounts'] },
+      { to: '/whatsapp', label: 'WhatsApp Bot & Inbox', icon: MessageSquareText, roles: ['admin', 'admission'] },
+      { to: '/admissions', label: 'Admission Leads', icon: UserPlus, roles: ['admin', 'admission'] },
     ],
   },
   {
     label: 'School Automation',
     items: [
-      { to: '/students', label: 'Students & Parents', icon: Users },
-      { to: '/homework', label: 'Daily Homework', icon: BookOpen },
-      { to: '/exams', label: 'Exams & Worksheets', icon: CalendarClock },
-      { to: '/notices', label: 'Diary, Notices & PTM', icon: Bell },
-      { to: '/results', label: 'Results & Marks', icon: Award },
-      { to: '/fees', label: 'Fees & Reminders', icon: CreditCard },
+      { to: '/students', label: 'Students & Parents', icon: Users, roles: ['admin', 'teacher', 'admission', 'accounts'] },
+      { to: '/homework', label: 'Daily Homework', icon: BookOpen, roles: ['admin', 'teacher'] },
+      { to: '/exams', label: 'Exams & Worksheets', icon: CalendarClock, roles: ['admin', 'teacher'] },
+      { to: '/notices', label: 'Diary, Notices & PTM', icon: Bell, roles: ['admin', 'teacher'] },
+      { to: '/results', label: 'Results & Marks', icon: Award, roles: ['admin', 'teacher'] },
+      { to: '/fees', label: 'Fees & Reminders', icon: CreditCard, roles: ['admin', 'accounts'] },
     ],
   },
   {
     label: 'System',
     items: [
-      { to: '/logs', label: 'Automation Logs', icon: Activity },
-      { to: '/settings', label: 'School & API Setup', icon: Settings },
+      { to: '/logs', label: 'Automation Logs', icon: Activity, roles: ['admin', 'accounts'] },
+      { to: '/settings', label: 'School & API Setup', icon: Settings, roles: ['admin'] },
     ],
   },
 ];
@@ -93,33 +98,39 @@ export const Layout: React.FC = () => {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-        {navGroups.map((group) => (
-          <div key={group.label}>
-            <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {group.label}
+        {navGroups
+          .map((group) => ({
+            ...group,
+            items: group.items.filter((item) => !user?.role || item.roles.includes(user.role)),
+          }))
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
+            <div key={group.label}>
+              <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                {group.label}
+              </div>
+              <div className="space-y-1">
+                {group.items.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition ${
+                        isActive
+                          ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                      }`
+                    }
+                  >
+                    <item.icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+              </div>
             </div>
-            <div className="space-y-1">
-              {group.items.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition ${
-                      isActive
-                        ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                    }`
-                  }
-                >
-                  <item.icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </NavLink>
-              ))}
-            </div>
-          </div>
-        ))}
+          ))}
       </nav>
 
       <div className="p-4 border-t border-slate-800/80 bg-slate-900/60">
@@ -173,16 +184,18 @@ export const Layout: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={handleRunAutomations}
-              disabled={runningAuto}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-60"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              {runningAuto ? 'Running Checks...' : 'Run Auto-Reminders Now'}
-            </button>
-          </div>
+          {(user?.role === 'admin' || user?.role === 'accounts') && (
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={handleRunAutomations}
+                disabled={runningAuto}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-60"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                {runningAuto ? 'Running Checks...' : 'Run Auto-Reminders Now'}
+              </button>
+            </div>
+          )}
         </header>
 
         {toast && (

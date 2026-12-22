@@ -6,6 +6,111 @@ import { requireAuth, requireRole, signToken, type AuthUser } from '../middlewar
 
 const router = Router();
 
+router.get('/setup-status', async (_req, res) => {
+  const row = await db.queryOne<{ count: string }>('SELECT COUNT(*)::text AS count FROM users');
+  res.json({ needsSetup: Number(row?.count || 0) === 0 });
+});
+
+const setupSchema = z.object({
+  adminName: z.string().min(2),
+  adminEmail: z.string().email(),
+  adminPassword: z.string().min(6),
+  adminPhone: z.string().optional(),
+  schoolName: z.string().min(2),
+  tagline: z.string().optional(),
+  address: z.string().min(2),
+  phone: z.string().min(5),
+  email: z.string().email().optional(),
+  academicSession: z.string().default('2026-27'),
+  schoolTimings: z.string().default('8:00 AM – 2:00 PM'),
+  upiId: z.string().optional(),
+});
+
+router.post('/setup', async (req, res) => {
+  try {
+    const existing = await db.queryOne<{ count: string }>('SELECT COUNT(*)::text AS count FROM users');
+    if (Number(existing?.count || 0) > 0) {
+      res.status(403).json({ error: 'Initial setup has already been completed. Please sign in.' });
+      return;
+    }
+
+    const parsed = setupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please fill all required setup fields.', details: parsed.error.flatten() });
+      return;
+    }
+
+    const d = parsed.data;
+    const hash = await bcrypt.hash(d.adminPassword, 10);
+
+    const admin = await db.queryOne<{ id: number; name: string; email: string; role: AuthUser['role'] }>(
+      `INSERT INTO users (name, email, password_hash, role, phone, subjects)
+       VALUES ($1, LOWER($2), $3, 'admin', $4, 'School Administration')
+       RETURNING id, name, email, role`,
+      [d.adminName.trim(), d.adminEmail.trim(), hash, d.adminPhone?.trim() || d.phone.trim()]
+    );
+
+    await db.query(
+      `INSERT INTO school_settings (
+        id, school_name, tagline, address, phone, email, academic_session,
+        principal_name, admission_officer_name, admission_officer_phone, school_timings,
+        fee_structure_json, transport_routes_json, facilities_json, admission_process_json,
+        upi_id, whatsapp_provider, whatsapp_verify_token
+      ) VALUES (
+        1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, $11::jsonb, $12, 'simulator', 'edupulse-verify-2026'
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        school_name = EXCLUDED.school_name,
+        tagline = EXCLUDED.tagline,
+        address = EXCLUDED.address,
+        phone = EXCLUDED.phone,
+        email = EXCLUDED.email,
+        academic_session = EXCLUDED.academic_session,
+        principal_name = EXCLUDED.principal_name,
+        admission_officer_phone = EXCLUDED.admission_officer_phone,
+        school_timings = EXCLUDED.school_timings,
+        upi_id = EXCLUDED.upi_id`,
+      [
+        d.schoolName.trim(),
+        d.tagline?.trim() || 'Excellence in Education',
+        d.address.trim(),
+        d.phone.trim(),
+        (d.email || d.adminEmail).trim(),
+        d.academicSession.trim(),
+        d.adminName.trim(),
+        d.adminName.trim(),
+        d.adminPhone?.trim() || d.phone.trim(),
+        d.schoolTimings.trim(),
+        JSON.stringify({
+          steps: [
+            'Complete the online Admission Form sent on WhatsApp.',
+            'Visit campus with original documents for verification.',
+          ],
+          documents: ['Birth Certificate', 'Passport Photos', 'Previous Report Card / TC', 'Aadhaar Copy'],
+          ageCriteria: 'As per CBSE / State Board norms.',
+          scholarshipInfo: 'Contact Admissions Desk for scholarship details.',
+        }),
+        d.upiId?.trim() || null,
+      ]
+    );
+
+    const authUser: AuthUser = {
+      id: admin!.id,
+      name: admin!.name,
+      email: admin!.email,
+      role: admin!.role,
+    };
+
+    res.status(201).json({
+      token: signToken(authUser),
+      user: authUser,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Setup failed' });
+  }
+});
+
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),

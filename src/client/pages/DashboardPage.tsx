@@ -14,9 +14,10 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { api, formatDateTime, formatINR } from '../lib/api';
+import { api, formatDateTime, formatINR, getStoredUser } from '../lib/api';
 
 export const DashboardPage: React.FC = () => {
+  const user = getStoredUser();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -132,6 +133,36 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
+      {stats.activeStudents === 0 && user?.role === 'admin' && (
+        <div className="bg-white rounded-2xl border border-emerald-200 p-5 space-y-3">
+          <div className="text-sm font-bold text-slate-900">
+            Fresh Workspace Ready — Follow These Steps to Test From Scratch:
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+            <Link to="/settings" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
+              <div className="font-bold text-emerald-800">1. School Info & Fees</div>
+              <div className="text-slate-500 mt-0.5">Add fee slabs, bus routes & facilities for bot replies.</div>
+            </Link>
+            <Link to="/settings" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
+              <div className="font-bold text-emerald-800">2. Staff Logins</div>
+              <div className="text-slate-500 mt-0.5">Create Teacher, Admission & Accounts staff accounts.</div>
+            </Link>
+            <Link to="/students" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
+              <div className="font-bold text-emerald-800">3. Classes & Students</div>
+              <div className="text-slate-500 mt-0.5">Add your first class and student + parent WhatsApp.</div>
+            </Link>
+            <Link to="/whatsapp" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
+              <div className="font-bold text-emerald-800">4. Test Parent Bot</div>
+              <div className="text-slate-500 mt-0.5">Simulate a parent inquiry & admission form capture.</div>
+            </Link>
+            <Link to="/homework" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
+              <div className="font-bold text-emerald-800">5. Send Homework & Fees</div>
+              <div className="text-slate-500 mt-0.5">Publish homework, marks, or fee reminders.</div>
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {cards.map((c) => (
@@ -192,32 +223,38 @@ export const DashboardPage: React.FC = () => {
             </Link>
           </div>
           <div className="space-y-2.5">
-            {recentMessages.map((m: any) => (
-              <div
-                key={m.id}
-                className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50/70 border border-slate-200/60"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                        m.direction === 'inbound'
-                          ? 'bg-sky-100 text-sky-800'
-                          : 'bg-emerald-100 text-emerald-800'
-                      }`}
-                    >
-                      {m.direction === 'inbound' ? 'Parent In' : m.category.replace('_', ' ')}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-900">
-                      {m.contact_name || m.phone}
-                    </span>
-                    <span className="text-[11px] text-slate-400">{m.phone}</span>
-                  </div>
-                  <p className="text-xs text-slate-600 mt-1 line-clamp-2 whitespace-pre-line">{m.body}</p>
-                </div>
-                <span className="text-[10px] text-slate-400 shrink-0">{formatDateTime(m.created_at)}</span>
+            {recentMessages.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                No WhatsApp messages dispatched yet. Test the bot in WhatsApp Bot & Inbox or publish homework.
               </div>
-            ))}
+            ) : (
+              recentMessages.map((m: any) => (
+                <div
+                  key={m.id}
+                  className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50/70 border border-slate-200/60"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                          m.direction === 'inbound'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {m.direction === 'inbound' ? 'Parent In' : m.category.replace('_', ' ')}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-900">
+                        {m.contact_name || m.phone}
+                      </span>
+                      <span className="text-[11px] text-slate-400">{m.phone}</span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1 line-clamp-2 whitespace-pre-line">{m.body}</p>
+                  </div>
+                  <span className="text-[10px] text-slate-400 shrink-0">{formatDateTime(m.created_at)}</span>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -231,21 +268,25 @@ export const DashboardPage: React.FC = () => {
               </Link>
             </div>
             <div className="space-y-2.5">
-              {recentInquiries.map((inq: any) => (
-                <div key={inq.id} className="p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900">
-                      {inq.student_name || inq.parent_name || inq.parent_whatsapp}
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                      {inq.status.replace('_', ' ')}
-                    </span>
+              {recentInquiries.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-400">No admission leads captured yet.</div>
+              ) : (
+                recentInquiries.map((inq: any) => (
+                  <div key={inq.id} className="p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        {inq.student_name || inq.parent_name || inq.parent_whatsapp}
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        {inq.status.replace('_', ' ')}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {inq.applying_class || inq.inquiry_topic} · {inq.parent_whatsapp}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-1">
-                    {inq.applying_class || inq.inquiry_topic} · {inq.parent_whatsapp}
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
@@ -257,17 +298,21 @@ export const DashboardPage: React.FC = () => {
               </Link>
             </div>
             <div className="space-y-2.5">
-              {upcomingExams.map((ex: any) => (
-                <div key={ex.id} className="p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900">
-                      {ex.subject} · {ex.class_name} {ex.class_section}
-                    </span>
-                    <span className="text-[11px] font-semibold text-emerald-700">{ex.exam_date}</span>
+              {upcomingExams.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-400">No upcoming exams scheduled yet.</div>
+              ) : (
+                upcomingExams.map((ex: any) => (
+                  <div key={ex.id} className="p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900">
+                        {ex.subject} · {ex.class_name} {ex.class_section}
+                      </span>
+                      <span className="text-[11px] font-semibold text-emerald-700">{ex.exam_date}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1 line-clamp-1">{ex.syllabus}</div>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-1 line-clamp-1">{ex.syllabus}</div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>

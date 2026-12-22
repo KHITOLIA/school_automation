@@ -141,6 +141,12 @@ export const ExamsPage: React.FC = () => {
         </div>
       )}
 
+      {classes.length === 0 && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+          No classes found yet. Go to <strong>Students &amp; Parents</strong> to create a class and add students first.
+        </div>
+      )}
+
       {tab === 'schedule' ? (
         <div className="grid lg:grid-cols-12 gap-6 items-start">
           <form onSubmit={handleAddExam} className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3.5">

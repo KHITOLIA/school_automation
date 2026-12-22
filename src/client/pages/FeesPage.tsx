@@ -124,6 +124,12 @@ export const FeesPage: React.FC = () => {
         </div>
       )}
 
+      {students.length === 0 && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+          No students enrolled yet. Go to <strong>Students &amp; Parents</strong> to add students before generating fee invoices.
+        </div>
+      )}
+
       {/* Summary Cards */}
       <div className="grid sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
