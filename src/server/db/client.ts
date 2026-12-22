@@ -29,16 +29,44 @@ export async function initDatabase(): Promise<void> {
 
   if (config.databaseUrl) {
     driverMode = 'postgres';
-    const isLocalOrInternal =
-      config.databaseUrl.includes('localhost') ||
-      config.databaseUrl.includes('127.0.0.1') ||
-      config.databaseUrl.includes('.railway.internal');
+    let hostname = '';
+    try {
+      hostname = new URL(config.databaseUrl).hostname;
+    } catch {
+      hostname = '';
+    }
+    const isInternalOrLocal =
+      !hostname ||
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname.endsWith('.railway.internal') ||
+      !hostname.includes('.');
 
-    pgPool = new Pool({
-      connectionString: config.databaseUrl,
-      ssl: isLocalOrInternal ? undefined : { rejectUnauthorized: false },
-    });
-    await pgPool.query('SELECT 1');
+    const requiresSsl =
+      config.databaseUrl.includes('sslmode=require') ||
+      (!isInternalOrLocal && !config.databaseUrl.includes('sslmode=disable'));
+
+    const connectWithSsl = async (useSsl: boolean) => {
+      const pool = new Pool({
+        connectionString: config.databaseUrl,
+        ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+      });
+      await pool.query('SELECT 1');
+      return pool;
+    };
+
+    try {
+      pgPool = await connectWithSsl(requiresSsl);
+    } catch (err: any) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (requiresSsl && msg.includes('does not support ssl')) {
+        pgPool = await connectWithSsl(false);
+      } else if (!requiresSsl && (msg.includes('ssl') || msg.includes('no pg_hba.conf entry'))) {
+        pgPool = await connectWithSsl(true);
+      } else {
+        throw err;
+      }
+    }
     console.log('[DB] Connected to external PostgreSQL database.');
   } else {
     driverMode = 'pglite';

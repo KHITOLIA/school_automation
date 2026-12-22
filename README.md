@@ -40,8 +40,14 @@ npm run dev
 - **Teacher**: `teacher@schoolpulse.in` / `teacher123`
 - **Admissions Desk**: `admissions@schoolpulse.in` / `admission123`
 
-## Production Deployment (Railway)
+## Production Deployment
 
+### Render (Blueprint — 1-Click via `render.yaml`)
+- Push this repo to GitHub (`main` branch).
+- In Render Dashboard → **New +** → **Blueprint**, select your repo.
+- Render automatically provisions both the Node.js web service (`edupulse-school-automation`) and managed PostgreSQL (`edupulse-db`), sets `DATABASE_URL` + `JWT_SECRET`, runs `npm install --include=dev && npm run build`, and starts `npm start`.
+
+### Railway
 - Build command: `npm run build`
 - Start command: `npm start`
 - Attach a Railway **PostgreSQL** database (`DATABASE_URL=${{Postgres.DATABASE_URL}}`) and set `JWT_SECRET`.
