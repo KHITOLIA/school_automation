@@ -3,7 +3,6 @@ import { db } from '../db/client.js';
 import { sendWhatsAppMessage } from './whatsapp.js';
 
 function todayIsoIST(): string {
-  // Format current date in Asia/Kolkata YYYY-MM-DD
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 }
 
@@ -13,7 +12,10 @@ function diffDays(targetIso: string, baseIso: string): number {
   return Math.round((t - b) / (1000 * 60 * 60 * 24));
 }
 
-export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'scheduler'): Promise<{
+export async function runAutomatedJobsForSchool(
+  schoolId: number,
+  triggeredBy: 'scheduler' | 'manual' = 'scheduler'
+): Promise<{
   examRemindersSent: number;
   feeRemindersSent: number;
   scheduledNoticesSent: number;
@@ -28,13 +30,16 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
     auto_fee_overdue_interval_days: number;
     scheduler_enabled: boolean;
   }>(
-    `SELECT school_name, upi_id, auto_exam_reminder_days, auto_fee_reminder_days_before,
-            auto_fee_overdue_interval_days, scheduler_enabled
-     FROM school_settings WHERE id = 1`
+    `SELECT ss.school_name, ss.upi_id, ss.auto_exam_reminder_days, ss.auto_fee_reminder_days_before,
+            ss.auto_fee_overdue_interval_days, ss.scheduler_enabled
+     FROM school_settings ss
+     JOIN schools s ON s.id = ss.school_id
+     WHERE ss.school_id = $1 AND s.is_active = TRUE`,
+    [schoolId]
   );
 
   if (!settings) {
-    return { examRemindersSent: 0, feeRemindersSent: 0, scheduledNoticesSent: 0, totalSent: 0, summary: 'No settings found' };
+    return { examRemindersSent: 0, feeRemindersSent: 0, scheduledNoticesSent: 0, totalSent: 0, summary: 'School inactive or missing' };
   }
 
   if (triggeredBy === 'scheduler' && !settings.scheduler_enabled) {
@@ -46,7 +51,7 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
   let feeRemindersSent = 0;
   let scheduledNoticesSent = 0;
 
-  // 1. Automatic Exam Reminders (Exam Date, Subject, Syllabus)
+  // 1. Automatic Exam Reminders
   const reminderOffsets: number[] = Array.isArray(settings.auto_exam_reminder_days)
     ? settings.auto_exam_reminder_days.map(Number)
     : [7, 2, 0];
@@ -67,21 +72,19 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
     `SELECT e.*, c.name AS class_name, c.section
      FROM exams e
      JOIN classes c ON c.id = e.class_id
-     WHERE e.exam_date >= $1`,
-    [today]
+     WHERE e.school_id = $1 AND e.exam_date >= $2`,
+    [schoolId, today]
   );
 
   for (const exam of exams.rows) {
     const daysLeft = diffDays(exam.exam_date, today);
     const alreadySent: number[] = Array.isArray(exam.last_reminder_days_sent) ? exam.last_reminder_days_sent : [];
-
-    // Trigger if daysLeft matches a configured offset (or if manual trigger and <= max offset and not sent today-tier yet)
     const matchingOffset = reminderOffsets.find((off) => daysLeft === off && !alreadySent.includes(off));
     if (matchingOffset === undefined) continue;
 
     const students = await db.query<{ id: number; full_name: string; parent_name: string; parent_whatsapp: string }>(
-      `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE class_id = $1 AND status = 'active'`,
-      [exam.class_id]
+      `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND class_id = $2 AND status = 'active'`,
+      [schoolId, exam.class_id]
     );
 
     const whenLabel =
@@ -102,6 +105,7 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
       ].join('\n');
 
       await sendWhatsAppMessage({
+        schoolId,
         phone: s.parent_whatsapp,
         contactName: s.parent_name,
         category: 'exam_reminder',
@@ -112,10 +116,14 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
     }
 
     const updatedSent = [...alreadySent, matchingOffset];
-    await db.query(`UPDATE exams SET last_reminder_days_sent = $1 WHERE id = $2`, [JSON.stringify(updatedSent), exam.id]);
+    await db.query(`UPDATE exams SET last_reminder_days_sent = $1 WHERE id = $2 AND school_id = $3`, [
+      JSON.stringify(updatedSent),
+      exam.id,
+      schoolId,
+    ]);
   }
 
-  // 2. Automatic Scheduled Notices / Daily Diary / Holidays / PTMs
+  // 2. Scheduled Notices / Diary
   const scheduledNotices = await db.query<{
     id: number;
     category: string;
@@ -127,18 +135,20 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
     attachment_file_id: string | null;
     attachment_name: string | null;
   }>(
-    `SELECT * FROM notices_diary WHERE status = 'scheduled' AND scheduled_for <= NOW()`
+    `SELECT * FROM notices_diary WHERE school_id = $1 AND status = 'scheduled' AND scheduled_for <= NOW()`,
+    [schoolId]
   );
 
   for (const notice of scheduledNotices.rows) {
     const students =
       notice.target_type === 'class' && notice.class_id
         ? await db.query<{ id: number; parent_name: string; parent_whatsapp: string }>(
-            `SELECT id, parent_name, parent_whatsapp FROM students WHERE class_id = $1 AND status = 'active'`,
-            [notice.class_id]
+            `SELECT id, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND class_id = $2 AND status = 'active'`,
+            [schoolId, notice.class_id]
           )
         : await db.query<{ id: number; parent_name: string; parent_whatsapp: string }>(
-            `SELECT id, parent_name, parent_whatsapp FROM students WHERE status = 'active'`
+            `SELECT id, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND status = 'active'`,
+            [schoolId]
           );
 
     const catLabels: Record<string, string> = {
@@ -167,6 +177,7 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
         .join('\n');
 
       await sendWhatsAppMessage({
+        schoolId,
         phone: s.parent_whatsapp,
         contactName: s.parent_name,
         category: notice.category === 'daily_diary' ? 'diary' : notice.category === 'important_notice' ? 'notice' : notice.category,
@@ -180,18 +191,15 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
     }
 
     await db.query(
-      `UPDATE notices_diary SET status = 'sent', sent_at = NOW(), sent_count = $1 WHERE id = $2`,
-      [count, notice.id]
+      `UPDATE notices_diary SET status = 'sent', sent_at = NOW(), sent_count = $1 WHERE id = $2 AND school_id = $3`,
+      [count, notice.id, schoolId]
     );
   }
 
-  // 3. Automatic Fee Due & Overdue Reminders
-  // Mark past-due pending/partial invoices as overdue first
+  // 3. Fee Due & Overdue Reminders
   await db.query(
-    `UPDATE fee_invoices
-     SET status = 'overdue'
-     WHERE status IN ('pending', 'partial') AND due_date < $1`,
-    [today]
+    `UPDATE fee_invoices SET status = 'overdue' WHERE school_id = $1 AND status IN ('pending', 'partial') AND due_date < $2`,
+    [schoolId, today]
   );
 
   const invoices = await db.query<{
@@ -214,7 +222,8 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
      FROM fee_invoices f
      JOIN students s ON s.id = f.student_id
      JOIN classes c ON c.id = s.class_id
-     WHERE f.status IN ('pending', 'partial', 'overdue') AND s.status = 'active'`
+     WHERE f.school_id = $1 AND f.status IN ('pending', 'partial', 'overdue') AND s.status = 'active'`,
+    [schoolId]
   );
 
   const beforeDays = settings.auto_fee_reminder_days_before ?? 3;
@@ -261,6 +270,7 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
       .join('\n');
 
     await sendWhatsAppMessage({
+      schoolId,
       phone: inv.parent_whatsapp,
       contactName: inv.parent_name,
       category: 'fee_reminder',
@@ -269,8 +279,8 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
     });
 
     await db.query(
-      `UPDATE fee_invoices SET last_reminded_at = NOW(), reminder_count = reminder_count + 1 WHERE id = $1`,
-      [inv.id]
+      `UPDATE fee_invoices SET last_reminded_at = NOW(), reminder_count = reminder_count + 1 WHERE id = $1 AND school_id = $2`,
+      [inv.id, schoolId]
     );
     feeRemindersSent++;
   }
@@ -279,12 +289,24 @@ export async function runAutomatedJobs(triggeredBy: 'scheduler' | 'manual' = 'sc
   const summary = `Exam reminders: ${examRemindersSent}, Fee reminders: ${feeRemindersSent}, Scheduled notices: ${scheduledNoticesSent}`;
 
   await db.query(
-    `INSERT INTO automation_runs (job_type, summary, messages_dispatched, triggered_by)
-     VALUES ($1, $2, $3, $4)`,
-    [triggeredBy === 'manual' ? 'manual_all' : 'scheduler_tick', summary, totalSent, triggeredBy]
+    `INSERT INTO automation_runs (school_id, job_type, summary, messages_dispatched, triggered_by)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [schoolId, triggeredBy === 'manual' ? 'manual_all' : 'scheduler_tick', summary, totalSent, triggeredBy]
   );
 
   return { examRemindersSent, feeRemindersSent, scheduledNoticesSent, totalSent, summary };
+}
+
+export async function runAutomatedJobsAllSchools(triggeredBy: 'scheduler' | 'manual' = 'scheduler') {
+  const schools = await db.query<{ id: number }>(
+    `SELECT id FROM schools WHERE is_active = TRUE AND setup_completed = TRUE`
+  );
+  let total = 0;
+  for (const s of schools.rows) {
+    const res = await runAutomatedJobsForSchool(s.id, triggeredBy);
+    total += res.totalSent;
+  }
+  return total;
 }
 
 let schedulerStarted = false;
@@ -293,17 +315,16 @@ export function startAutomationScheduler(): void {
   if (schedulerStarted) return;
   schedulerStarted = true;
 
-  // Check scheduled notices & automated reminders every 15 minutes
   cron.schedule('*/15 * * * *', async () => {
     try {
-      const res = await runAutomatedJobs('scheduler');
-      if (res.totalSent > 0) {
-        console.log(`[Scheduler] Dispatched ${res.totalSent} messages (${res.summary})`);
+      const totalSent = await runAutomatedJobsAllSchools('scheduler');
+      if (totalSent > 0) {
+        console.log(`[Scheduler] Multi-tenant cron dispatched ${totalSent} messages across active schools.`);
       }
     } catch (err) {
       console.error('[Scheduler] Error running automated jobs:', err);
     }
   });
 
-  console.log('[Scheduler] Automated WhatsApp engine active (runs every 15 mins + on-demand triggers).');
+  console.log('[Scheduler] Multi-tenant WhatsApp automation scheduler active (15 min intervals).');
 }

@@ -1,24 +1,31 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
-async function dispatchNoticeWhatsApp(noticeId: number): Promise<number> {
-  const notice = await db.queryOne<any>('SELECT * FROM notices_diary WHERE id = $1', [noticeId]);
+async function dispatchNoticeWhatsApp(schoolId: number, noticeId: number): Promise<number> {
+  const notice = await db.queryOne<any>('SELECT * FROM notices_diary WHERE id = $1 AND school_id = $2', [
+    noticeId,
+    schoolId,
+  ]);
   if (!notice) return 0;
 
-  const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+  const settings = await db.queryOne<{ school_name: string }>(
+    'SELECT school_name FROM school_settings WHERE school_id = $1',
+    [schoolId]
+  );
   const students =
     notice.target_type === 'class' && notice.class_id
       ? await db.query<{ id: number; parent_name: string; parent_whatsapp: string }>(
-          `SELECT id, parent_name, parent_whatsapp FROM students WHERE class_id = $1 AND status = 'active'`,
-          [notice.class_id]
+          `SELECT id, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND class_id = $2 AND status = 'active'`,
+          [schoolId, notice.class_id]
         )
       : await db.query<{ id: number; parent_name: string; parent_whatsapp: string }>(
-          `SELECT id, parent_name, parent_whatsapp FROM students WHERE status = 'active'`
+          `SELECT id, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND status = 'active'`,
+          [schoolId]
         );
 
   const catLabels: Record<string, string> = {
@@ -49,6 +56,7 @@ async function dispatchNoticeWhatsApp(noticeId: number): Promise<number> {
       .join('\n');
 
     await sendWhatsAppMessage({
+      schoolId,
       phone: s.parent_whatsapp,
       contactName: s.parent_name,
       category:
@@ -66,16 +74,19 @@ async function dispatchNoticeWhatsApp(noticeId: number): Promise<number> {
   }
 
   await db.query(
-    `UPDATE notices_diary SET status = 'sent', sent_at = NOW(), sent_count = sent_count + $1 WHERE id = $2`,
-    [count, noticeId]
+    `UPDATE notices_diary SET status = 'sent', sent_at = NOW(), sent_count = sent_count + $1 WHERE id = $2 AND school_id = $3`,
+    [count, noticeId, schoolId]
   );
   return count;
 }
 
-router.get('/notices', requireAuth, async (req, res) => {
+router.get('/notices', requireAuth, requireSchoolContext, async (req, res) => {
   const category = typeof req.query.category === 'string' ? req.query.category : '';
-  const params: unknown[] = [];
-  const where = category && category !== 'all' ? (params.push(category), 'WHERE n.category = $1') : '';
+  const params: unknown[] = [req.schoolId!];
+  const where =
+    category && category !== 'all'
+      ? (params.push(category), 'WHERE n.school_id = $1 AND n.category = $2')
+      : 'WHERE n.school_id = $1';
   const result = await db.query(
     `SELECT n.*, c.name AS class_name, c.section AS class_section
      FROM notices_diary n
@@ -87,7 +98,7 @@ router.get('/notices', requireAuth, async (req, res) => {
   res.json({ notices: result.rows });
 });
 
-router.post('/notices', requireAuth, requireRole('teacher'), async (req, res) => {
+router.post('/notices', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
   try {
     const schema = z.object({
       category: z.enum(['daily_diary', 'important_notice', 'holiday', 'ptm', 'event']),
@@ -113,10 +124,11 @@ router.post('/notices', requireAuth, requireRole('teacher'), async (req, res) =>
 
     const created = await db.queryOne<any>(
       `INSERT INTO notices_diary (
-        category, title, content, target_type, class_id, event_date,
+        school_id, category, title, content, target_type, class_id, event_date,
         attachment_file_id, attachment_name, scheduled_for, status, created_by
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [
+        req.schoolId!,
         d.category,
         d.title.trim(),
         d.content.trim(),
@@ -133,7 +145,7 @@ router.post('/notices', requireAuth, requireRole('teacher'), async (req, res) =>
 
     let sentCount = 0;
     if (!isScheduled && d.sendNow !== false) {
-      sentCount = await dispatchNoticeWhatsApp(created.id);
+      sentCount = await dispatchNoticeWhatsApp(req.schoolId!, created.id);
       created.status = 'sent';
       created.sent_count = sentCount;
     }
@@ -144,13 +156,16 @@ router.post('/notices', requireAuth, requireRole('teacher'), async (req, res) =>
   }
 });
 
-router.post('/notices/:id/send-now', requireAuth, requireRole('teacher'), async (req, res) => {
-  const sentCount = await dispatchNoticeWhatsApp(Number(req.params.id));
+router.post('/notices/:id/send-now', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const sentCount = await dispatchNoticeWhatsApp(req.schoolId!, Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/notices/:id', requireAuth, requireRole('teacher'), async (req, res) => {
-  await db.query('DELETE FROM notices_diary WHERE id = $1', [Number(req.params.id)]);
+router.delete('/notices/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  await db.query('DELETE FROM notices_diary WHERE id = $1 AND school_id = $2', [
+    Number(req.params.id),
+    req.schoolId!,
+  ]);
   res.json({ ok: true });
 });
 

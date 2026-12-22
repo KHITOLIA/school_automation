@@ -3,24 +3,36 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 
+export type UserRole = 'super_admin' | 'admin' | 'teacher' | 'admission' | 'accounts';
+
 export interface AuthUser {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'teacher' | 'admission' | 'accounts';
+  role: UserRole;
+  schoolId: number | null;
+  schoolSlug?: string | null;
+  schoolName?: string | null;
 }
 
 declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      schoolId?: number;
     }
   }
 }
 
 export function signToken(user: AuthUser): string {
   return jwt.sign(
-    { id: user.id, name: user.name, email: user.email, role: user.role },
+    {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      schoolId: user.schoolId,
+    },
     config.jwtSecret,
     { expiresIn: '7d' }
   );
@@ -41,14 +53,42 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const decoded = jwt.verify(token, config.jwtSecret) as AuthUser;
-    const dbUser = await db.queryOne<{ id: number; name: string; email: string; role: AuthUser['role']; is_active: boolean }>(
-      'SELECT id, name, email, role, is_active FROM users WHERE id = $1',
-      [decoded.id]
-    );
+    const dbUser = await db.queryOne<{
+      id: number;
+      name: string;
+      email: string;
+      role: UserRole;
+      school_id: number | null;
+      is_active: boolean;
+    }>('SELECT id, name, email, role, school_id, is_active FROM users WHERE id = $1', [decoded.id]);
 
     if (!dbUser || !dbUser.is_active) {
       res.status(401).json({ error: 'Invalid or inactive account' });
       return;
+    }
+
+    let activeSchoolId: number | undefined = dbUser.school_id ?? undefined;
+
+    if (dbUser.role === 'super_admin') {
+      const headerSchool = req.headers['x-school-id'];
+      const parsedHeader = typeof headerSchool === 'string' ? Number(headerSchool) : NaN;
+      if (Number.isInteger(parsedHeader) && parsedHeader > 0) {
+        activeSchoolId = parsedHeader;
+      }
+    } else {
+      if (!dbUser.school_id) {
+        res.status(403).json({ error: 'User is not assigned to a school.' });
+        return;
+      }
+      const schoolRow = await db.queryOne<{ is_active: boolean }>(
+        'SELECT is_active FROM schools WHERE id = $1',
+        [dbUser.school_id]
+      );
+      if (!schoolRow || !schoolRow.is_active) {
+        res.status(403).json({ error: 'This school workspace is currently suspended. Contact Super Admin.' });
+        return;
+      }
+      activeSchoolId = dbUser.school_id;
     }
 
     req.user = {
@@ -56,20 +96,42 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       name: dbUser.name,
       email: dbUser.email,
       role: dbUser.role,
+      schoolId: dbUser.school_id,
     };
+    req.schoolId = activeSchoolId;
     next();
   } catch {
     res.status(401).json({ error: 'Session expired or invalid token' });
   }
 }
 
-export function requireRole(...roles: AuthUser['role'][]) {
+export function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user || req.user.role !== 'super_admin') {
+    res.status(403).json({ error: 'Super Admin privileges required' });
+    return;
+  }
+  next();
+}
+
+export function requireSchoolContext(req: Request, res: Response, next: NextFunction): void {
+  if (!req.schoolId) {
+    res.status(400).json({ error: 'Select a school workspace first.' });
+    return;
+  }
+  next();
+}
+
+export function requireRole(...roles: UserRole[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {
       res.status(401).json({ error: 'Authentication required' });
       return;
     }
-    if (!roles.includes(req.user.role) && req.user.role !== 'admin') {
+    if (req.user.role === 'super_admin' || req.user.role === 'admin') {
+      next();
+      return;
+    }
+    if (!roles.includes(req.user.role)) {
       res.status(403).json({ error: 'Insufficient permissions for this action' });
       return;
     }

@@ -10,6 +10,7 @@ import { captureBaseUrlFromRequest } from './services/whatsapp.js';
 import { startAutomationScheduler } from './services/scheduler.js';
 
 import authRoutes from './routes/auth.js';
+import superAdminRoutes from './routes/superAdmin.js';
 import filesRoutes from './routes/files.js';
 import settingsRoutes from './routes/settings.js';
 import studentsRoutes from './routes/students.js';
@@ -40,13 +41,15 @@ async function bootstrap() {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
-      service: 'edupulse-school-automation',
+      service: 'edupulse-saas-platform',
+      mode: 'multi-tenant',
       db: getDbDriverMode(),
       timestamp: new Date().toISOString(),
     });
   });
 
   app.use('/api/auth', authRoutes);
+  app.use('/api/super-admin', superAdminRoutes);
   app.use('/api/files', filesRoutes);
   app.use('/api', settingsRoutes);
   app.use('/api', studentsRoutes);
@@ -58,7 +61,6 @@ async function bootstrap() {
   app.use('/api', feesRoutes);
   app.use('/api', whatsappRoutes);
 
-  // Serve built React frontend in production (or when dist/client exists)
   const clientDist = path.resolve(process.cwd(), 'dist', 'client');
   if (fs.existsSync(clientDist)) {
     app.use(express.static(clientDist));
@@ -74,7 +76,7 @@ async function bootstrap() {
   startAutomationScheduler();
 
   app.listen(config.port, '0.0.0.0', () => {
-    console.log(`[Server] EduPulse School WhatsApp Automation running on http://0.0.0.0:${config.port} (DB: ${getDbDriverMode()})`);
+    console.log(`[Server] EduPulse Multi-Tenant SaaS running on http://0.0.0.0:${config.port} (DB: ${getDbDriverMode()})`);
   });
 }
 

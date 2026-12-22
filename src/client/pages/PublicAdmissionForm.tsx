@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { CheckCircle2, GraduationCap, MapPin, Phone, Send } from 'lucide-react';
 
 export const PublicAdmissionForm: React.FC = () => {
-  const { token } = useParams();
+  const { token, slug } = useParams();
   const [school, setSchool] = useState<any>(null);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -24,7 +24,8 @@ export const PublicAdmissionForm: React.FC = () => {
   });
 
   useEffect(() => {
-    fetch(`/api/public/apply/${token || ''}`)
+    const q = slug ? `?slug=${encodeURIComponent(slug)}` : '';
+    fetch(`/api/public/apply/${token || ''}${q}`)
       .then((r) => r.json())
       .then((data) => {
         setSchool(data.school);
@@ -51,7 +52,7 @@ export const PublicAdmissionForm: React.FC = () => {
       const res = await fetch(`/api/public/apply/${token || ''}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, schoolSlug: slug }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Submission failed');

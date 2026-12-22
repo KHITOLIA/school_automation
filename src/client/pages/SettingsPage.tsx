@@ -6,6 +6,7 @@ export const SettingsPage: React.FC = () => {
   const [tab, setTab] = useState<'school' | 'whatsapp' | 'staff'>('school');
   const [settings, setSettings] = useState<any>(null);
   const [webhookUrl, setWebhookUrl] = useState('');
+  const [schoolUrls, setSchoolUrls] = useState({ loginUrl: '', admissionUrl: '' });
   const [staff, setStaff] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -25,6 +26,10 @@ export const SettingsPage: React.FC = () => {
     ]);
     setSettings(sRes.settings);
     setWebhookUrl(sRes.webhookUrl || '');
+    setSchoolUrls({
+      loginUrl: sRes.schoolLoginUrl || '',
+      admissionUrl: sRes.publicAdmissionUrl || '',
+    });
     setStaff(uRes.users || []);
   };
 
@@ -404,14 +409,14 @@ export const SettingsPage: React.FC = () => {
             {saving ? 'Saving...' : 'Save School Knowledge Base'}
           </button>
 
-          {/* Factory Reset for Fresh Re-Testing */}
+          {/* Reset School Data */}
           <div className="bg-rose-50/70 rounded-2xl border border-rose-200 p-5 space-y-3">
             <div className="flex items-center gap-2 text-sm font-bold text-rose-900">
               <AlertTriangle className="w-4 h-4 text-rose-600" />
-              Factory Reset (Clear All Data & Start From Scratch)
+              Clear This School's Records
             </div>
             <p className="text-xs text-rose-800">
-              Wipes all students, staff, fees, homework, exams, inquiries, and logs so you can test fresh onboarding again.
+              Clears all students, fees, homework, exams, inquiries, and WhatsApp logs for this school only (Admin login &amp; other schools stay untouched).
             </p>
             <div className="flex flex-wrap gap-2">
               <input
@@ -424,16 +429,24 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 disabled={resetText !== 'RESET'}
                 onClick={async () => {
-                  await api.post('/api/settings/factory-reset', { confirmation: 'RESET' });
-                  clearAuth();
-                  window.location.href = '/login';
+                  await api.post('/api/settings/reset-school', { confirmation: 'RESET' });
+                  setResetText('');
+                  notify('Cleared all student & message records for this school.');
                 }}
                 className="px-4 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
               >
-                Wipe & Restart Fresh
+                Reset School Data
               </button>
             </div>
           </div>
+
+          {schoolUrls.loginUrl && (
+            <div className="bg-slate-900 text-slate-100 rounded-2xl p-4 text-xs space-y-1.5">
+              <div className="font-bold text-emerald-300">Dedicated Links for This School:</div>
+              <div>Staff Login URL: <code className="text-amber-200">{schoolUrls.loginUrl}</code></div>
+              <div>Public Admission Form: <code className="text-amber-200">{schoolUrls.admissionUrl}</code></div>
+            </div>
+          )}
         </form>
       )}
 

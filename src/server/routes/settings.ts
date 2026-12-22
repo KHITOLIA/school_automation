@@ -1,31 +1,52 @@
 import { Router } from 'express';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
-router.get('/public/school', async (_req, res) => {
-  const row = await db.queryOne(
-    `SELECT school_name, tagline, address, phone, email, website, academic_session,
-            principal_name, school_timings, fee_structure_json, transport_routes_json,
-            facilities_json, admission_process_json, upi_id
-     FROM school_settings WHERE id = 1`
-  );
+router.get('/public/school/:slug?', async (req, res) => {
+  const slug = (req.params.slug || (typeof req.query.slug === 'string' ? req.query.slug : '') || '').trim().toLowerCase();
+  const row = slug
+    ? await db.queryOne(
+        `SELECT ss.school_name, ss.tagline, ss.address, ss.phone, ss.email, ss.website, ss.academic_session,
+                ss.principal_name, ss.school_timings, ss.fee_structure_json, ss.transport_routes_json,
+                ss.facilities_json, ss.admission_process_json, ss.upi_id, s.slug
+         FROM school_settings ss
+         JOIN schools s ON s.id = ss.school_id
+         WHERE s.slug = $1`,
+        [slug]
+      )
+    : await db.queryOne(
+        `SELECT ss.school_name, ss.tagline, ss.address, ss.phone, ss.email, ss.website, ss.academic_session,
+                ss.principal_name, ss.school_timings, ss.fee_structure_json, ss.transport_routes_json,
+                ss.facilities_json, ss.admission_process_json, ss.upi_id, s.slug
+         FROM school_settings ss
+         JOIN schools s ON s.id = ss.school_id
+         ORDER BY ss.school_id ASC LIMIT 1`
+      );
   res.json({ school: row });
 });
 
-router.get('/settings', requireAuth, async (_req, res) => {
-  const row = await db.queryOne('SELECT * FROM school_settings WHERE id = 1');
+router.get('/settings', requireAuth, requireSchoolContext, async (req, res) => {
+  const row = await db.queryOne(
+    `SELECT ss.*, s.slug, s.name AS tenant_name
+     FROM school_settings ss
+     JOIN schools s ON s.id = ss.school_id
+     WHERE ss.school_id = $1`,
+    [req.schoolId!]
+  );
   const baseUrl = getPublicBaseUrl();
+  const slug = row?.slug || '';
   res.json({
     settings: row,
-    webhookUrl: `${baseUrl}/api/webhooks/whatsapp`,
-    publicAdmissionUrl: `${baseUrl}/apply`,
+    webhookUrl: `${baseUrl}/api/webhooks/whatsapp/${slug}`,
+    publicAdmissionUrl: `${baseUrl}/s/${slug}/apply`,
+    schoolLoginUrl: `${baseUrl}/s/${slug}/login`,
   });
 });
 
-router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/settings', requireAuth, requireRole('admin'), requireSchoolContext, async (req, res) => {
   try {
     const s = req.body;
     const updated = await db.queryOne(
@@ -62,7 +83,7 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         whatsapp_template_name = COALESCE($30, whatsapp_template_name),
         whatsapp_template_lang = COALESCE($31, whatsapp_template_lang),
         updated_at = NOW()
-      WHERE id = 1
+      WHERE school_id = $32
       RETURNING *`,
       [
         s.school_name ?? null,
@@ -96,6 +117,7 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         typeof s.scheduler_enabled === 'boolean' ? s.scheduler_enabled : null,
         s.whatsapp_template_name ?? null,
         s.whatsapp_template_lang ?? null,
+        req.schoolId!,
       ]
     );
     res.json({ settings: updated });
@@ -104,20 +126,24 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
   }
 });
 
-router.post('/settings/test-whatsapp', requireAuth, requireRole('admin'), async (req, res) => {
+router.post('/settings/test-whatsapp', requireAuth, requireRole('admin'), requireSchoolContext, async (req, res) => {
   try {
     const phone = String(req.body.phone || '').trim();
     if (!phone) {
       res.status(400).json({ error: 'Recipient WhatsApp number is required.' });
       return;
     }
-    const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+    const settings = await db.queryOne<{ school_name: string }>(
+      'SELECT school_name FROM school_settings WHERE school_id = $1',
+      [req.schoolId!]
+    );
     const customMsg = String(req.body.message || '').trim();
     const body =
       customMsg ||
       `✅ Test Message from *${settings?.school_name || 'EduPulse AI'}*!\n\nYour WhatsApp School Automation connection is working properly.`;
 
     const msg = await sendWhatsAppMessage({
+      schoolId: req.schoolId!,
       phone,
       contactName: 'Admin Connection Test',
       category: 'notice',
@@ -132,34 +158,29 @@ router.post('/settings/test-whatsapp', requireAuth, requireRole('admin'), async 
   }
 });
 
-router.post('/settings/factory-reset', requireAuth, requireRole('admin'), async (req, res) => {
+router.post('/settings/reset-school', requireAuth, requireRole('admin'), requireSchoolContext, async (req, res) => {
   try {
     if (req.body.confirmation !== 'RESET') {
-      res.status(400).json({ error: 'Type RESET to confirm wiping all school data.' });
+      res.status(400).json({ error: 'Type RESET to clear all records for this school.' });
       return;
     }
-    await db.exec(`
-      TRUNCATE TABLE
-        automation_runs,
-        whatsapp_messages,
-        fee_invoices,
-        exam_results,
-        notices_diary,
-        study_materials,
-        exams,
-        homework,
-        whatsapp_sessions,
-        admission_inquiries,
-        uploaded_files,
-        students,
-        classes,
-        school_settings,
-        users
-      RESTART IDENTITY CASCADE;
-    `);
+    const sid = req.schoolId!;
+    await db.query('DELETE FROM automation_runs WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM whatsapp_messages WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM fee_invoices WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM exam_results WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM notices_diary WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM study_materials WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM exams WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM homework WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM whatsapp_sessions WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM admission_inquiries WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM uploaded_files WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM students WHERE school_id = $1', [sid]);
+    await db.query('DELETE FROM classes WHERE school_id = $1', [sid]);
     res.json({ ok: true });
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Factory reset failed' });
+    res.status(500).json({ error: err?.message || 'School reset failed' });
   }
 });
 

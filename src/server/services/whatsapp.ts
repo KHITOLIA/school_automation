@@ -46,6 +46,7 @@ export function normalizePhone(raw: string): string {
 }
 
 export interface SendWhatsAppParams {
+  schoolId: number;
   phone: string;
   contactName?: string | null;
   category: string;
@@ -58,6 +59,7 @@ export interface SendWhatsAppParams {
 
 export interface WhatsAppMessageRow {
   id: number;
+  school_id: number;
   phone: string;
   contact_name: string | null;
   direction: 'inbound' | 'outbound';
@@ -73,7 +75,7 @@ export interface WhatsAppMessageRow {
   created_at: string;
 }
 
-export async function getWhatsAppConfig() {
+export async function getWhatsAppConfig(schoolId: number) {
   const row = await db.queryOne<{
     whatsapp_provider: string;
     whatsapp_verify_token: string;
@@ -84,30 +86,35 @@ export async function getWhatsAppConfig() {
     twilio_account_sid: string | null;
     twilio_auth_token: string | null;
     twilio_whatsapp_number: string | null;
+    slug: string;
   }>(
-    `SELECT whatsapp_provider, whatsapp_verify_token, whatsapp_phone_number_id, whatsapp_access_token,
-            whatsapp_template_name, whatsapp_template_lang,
-            twilio_account_sid, twilio_auth_token, twilio_whatsapp_number
-     FROM school_settings WHERE id = 1`
+    `SELECT ss.whatsapp_provider, ss.whatsapp_verify_token, ss.whatsapp_phone_number_id, ss.whatsapp_access_token,
+            ss.whatsapp_template_name, ss.whatsapp_template_lang,
+            ss.twilio_account_sid, ss.twilio_auth_token, ss.twilio_whatsapp_number, s.slug
+     FROM school_settings ss
+     JOIN schools s ON s.id = ss.school_id
+     WHERE ss.school_id = $1`,
+    [schoolId]
   );
 
-  const provider = (config.whatsapp.provider || row?.whatsapp_provider || 'simulator').trim();
+  const provider = (row?.whatsapp_provider || config.whatsapp.provider || 'simulator').trim();
   return {
+    slug: row?.slug || '',
     provider,
-    verifyToken: (config.whatsapp.verifyToken || row?.whatsapp_verify_token || 'edupulse-verify-2026').trim(),
-    phoneNumberId: (config.whatsapp.phoneNumberId || row?.whatsapp_phone_number_id || '').trim(),
-    accessToken: (config.whatsapp.accessToken || row?.whatsapp_access_token || '').trim(),
+    verifyToken: (row?.whatsapp_verify_token || config.whatsapp.verifyToken || 'edupulse-verify-2026').trim(),
+    phoneNumberId: (row?.whatsapp_phone_number_id || config.whatsapp.phoneNumberId || '').trim(),
+    accessToken: (row?.whatsapp_access_token || config.whatsapp.accessToken || '').trim(),
     templateName: (row?.whatsapp_template_name || '').trim(),
     templateLang: (row?.whatsapp_template_lang || 'en').trim(),
-    twilioSid: (config.whatsapp.twilioSid || row?.twilio_account_sid || '').trim(),
-    twilioAuthToken: (config.whatsapp.twilioAuthToken || row?.twilio_auth_token || '').trim(),
-    twilioNumber: (config.whatsapp.twilioNumber || row?.twilio_whatsapp_number || '').trim(),
+    twilioSid: (row?.twilio_account_sid || config.whatsapp.twilioSid || '').trim(),
+    twilioAuthToken: (row?.twilio_auth_token || config.whatsapp.twilioAuthToken || '').trim(),
+    twilioNumber: (row?.twilio_whatsapp_number || config.whatsapp.twilioNumber || '').trim(),
   };
 }
 
 export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<WhatsAppMessageRow> {
   const phone = normalizePhone(params.phone);
-  const waConfig = await getWhatsAppConfig();
+  const waConfig = await getWhatsAppConfig(params.schoolId);
   const baseUrl = getPublicBaseUrl();
   const absoluteMediaUrl = params.mediaUrl
     ? params.mediaUrl.startsWith('http')
@@ -208,8 +215,7 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
     try {
       const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${waConfig.twilioSid}/Messages.json`;
       const bodyParams = new URLSearchParams();
-      const fromNormalized = normalizePhone(waConfig.twilioNumber);
-      const fromNumber = `whatsapp:${fromNormalized}`;
+      const fromNumber = `whatsapp:${normalizePhone(waConfig.twilioNumber)}`;
       const fullBody = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
       const safeBody = fullBody.length > 1580 ? `${fullBody.slice(0, 1575)}...` : fullBody;
 
@@ -220,7 +226,8 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
         bodyParams.set('MediaUrl', absoluteMediaUrl);
       }
       if (baseUrl.startsWith('https://')) {
-        bodyParams.set('StatusCallback', `${baseUrl}/api/webhooks/whatsapp`);
+        const suffix = waConfig.slug ? `/${waConfig.slug}` : '';
+        bodyParams.set('StatusCallback', `${baseUrl}/api/webhooks/whatsapp${suffix}`);
       }
 
       const basicAuth = Buffer.from(`${waConfig.twilioSid}:${waConfig.twilioAuthToken}`).toString('base64');
@@ -254,11 +261,12 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
 
   const inserted = await db.queryOne<WhatsAppMessageRow>(
     `INSERT INTO whatsapp_messages (
-      phone, contact_name, direction, category, body, media_url, media_name,
+      school_id, phone, contact_name, direction, category, body, media_url, media_name,
       provider, provider_message_id, delivery_status, error_message, student_id
-    ) VALUES ($1, $2, 'outbound', $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    ) VALUES ($1, $2, $3, 'outbound', $4, $5, $6, $7, $8, $9, $10, $11, $12)
     RETURNING *`,
     [
+      params.schoolId,
       phone,
       params.contactName || null,
       params.category,

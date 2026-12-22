@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -17,19 +17,22 @@ function calcGrade(pct: number): string {
   return 'F';
 }
 
-async function sendResultWhatsApp(resultId: number): Promise<boolean> {
+async function sendResultWhatsApp(schoolId: number, resultId: number): Promise<boolean> {
   const row = await db.queryOne<any>(
     `SELECT r.*, s.full_name, s.admission_no, s.roll_no, s.parent_name, s.parent_whatsapp,
             c.name AS class_name, c.section AS class_section
      FROM exam_results r
      JOIN students s ON s.id = r.student_id
      JOIN classes c ON c.id = r.class_id
-     WHERE r.id = $1`,
-    [resultId]
+     WHERE r.id = $1 AND r.school_id = $2`,
+    [resultId, schoolId]
   );
   if (!row) return false;
 
-  const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+  const settings = await db.queryOne<{ school_name: string }>(
+    'SELECT school_name FROM school_settings WHERE school_id = $1',
+    [schoolId]
+  );
   const subjects: Array<{ subject: string; marksObtained: number; maxMarks: number; grade?: string }> =
     row.subjects_json || [];
 
@@ -58,6 +61,7 @@ async function sendResultWhatsApp(resultId: number): Promise<boolean> {
     .join('\n');
 
   await sendWhatsAppMessage({
+    schoolId,
     phone: row.parent_whatsapp,
     contactName: row.parent_name,
     category: 'marks',
@@ -65,18 +69,19 @@ async function sendResultWhatsApp(resultId: number): Promise<boolean> {
     studentId: row.student_id,
   });
 
-  await db.query(`UPDATE exam_results SET published = TRUE, whatsapp_sent = TRUE, sent_at = NOW() WHERE id = $1`, [
-    resultId,
-  ]);
+  await db.query(
+    `UPDATE exam_results SET published = TRUE, whatsapp_sent = TRUE, sent_at = NOW() WHERE id = $1 AND school_id = $2`,
+    [resultId, schoolId]
+  );
   return true;
 }
 
-router.get('/results', requireAuth, async (req, res) => {
+router.get('/results', requireAuth, requireSchoolContext, async (req, res) => {
   const classId = req.query.classId ? Number(req.query.classId) : null;
   const examCycle = typeof req.query.examCycle === 'string' ? req.query.examCycle.trim() : '';
 
-  const conditions: string[] = [];
-  const params: unknown[] = [];
+  const conditions: string[] = ['r.school_id = $1'];
+  const params: unknown[] = [req.schoolId!];
   if (classId) {
     params.push(classId);
     conditions.push(`r.class_id = $${params.length}`);
@@ -85,7 +90,6 @@ router.get('/results', requireAuth, async (req, res) => {
     params.push(examCycle);
     conditions.push(`r.exam_cycle = $${params.length}`);
   }
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const result = await db.query(
     `SELECT r.*, s.full_name AS student_name, s.admission_no, s.roll_no, s.parent_name, s.parent_whatsapp,
@@ -93,14 +97,14 @@ router.get('/results', requireAuth, async (req, res) => {
      FROM exam_results r
      JOIN students s ON s.id = r.student_id
      JOIN classes c ON c.id = r.class_id
-     ${where}
+     WHERE ${conditions.join(' AND ')}
      ORDER BY r.created_at DESC, r.percentage DESC`,
     params
   );
   res.json({ results: result.rows });
 });
 
-router.post('/results', requireAuth, requireRole('teacher'), async (req, res) => {
+router.post('/results', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
   try {
     const schema = z.object({
       examCycle: z.string().min(2),
@@ -126,11 +130,12 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
     }
 
     const d = parsed.data;
-    const student = await db.queryOne<{ id: number; class_id: number }>('SELECT id, class_id FROM students WHERE id = $1', [
-      d.studentId,
-    ]);
+    const student = await db.queryOne<{ id: number; class_id: number }>(
+      'SELECT id, class_id FROM students WHERE id = $1 AND school_id = $2',
+      [d.studentId, req.schoolId!]
+    );
     if (!student) {
-      res.status(404).json({ error: 'Student not found' });
+      res.status(404).json({ error: 'Student not found for this school' });
       return;
     }
 
@@ -147,10 +152,10 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
 
     const upserted = await db.queryOne<any>(
       `INSERT INTO exam_results (
-        result_token, exam_cycle, student_id, class_id, subjects_json,
+        school_id, result_token, exam_cycle, student_id, class_id, subjects_json,
         total_obtained, total_max, percentage, overall_grade, rank_in_class, attendance_pct, teacher_remarks, published
-      ) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13)
-      ON CONFLICT (exam_cycle, student_id) DO UPDATE SET
+      ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14)
+      ON CONFLICT (school_id, exam_cycle, student_id) DO UPDATE SET
         subjects_json = EXCLUDED.subjects_json,
         total_obtained = EXCLUDED.total_obtained,
         total_max = EXCLUDED.total_max,
@@ -161,6 +166,7 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
         teacher_remarks = EXCLUDED.teacher_remarks
       RETURNING *`,
       [
+        req.schoolId!,
         token,
         d.examCycle.trim(),
         student.id,
@@ -179,7 +185,7 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
 
     let sent = false;
     if (d.publishAndSend) {
-      sent = await sendResultWhatsApp(upserted.id);
+      sent = await sendResultWhatsApp(req.schoolId!, upserted.id);
       upserted.whatsapp_sent = sent;
       upserted.published = true;
     }
@@ -190,8 +196,8 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
   }
 });
 
-router.post('/results/:id/send', requireAuth, requireRole('teacher'), async (req, res) => {
-  const ok = await sendResultWhatsApp(Number(req.params.id));
+router.post('/results/:id/send', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const ok = await sendResultWhatsApp(req.schoolId!, Number(req.params.id));
   if (!ok) {
     res.status(404).json({ error: 'Result not found' });
     return;
@@ -199,12 +205,12 @@ router.post('/results/:id/send', requireAuth, requireRole('teacher'), async (req
   res.json({ ok: true });
 });
 
-router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), async (req, res) => {
+router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
   const examCycle = typeof req.body.examCycle === 'string' ? req.body.examCycle.trim() : '';
   const classId = req.body.classId ? Number(req.body.classId) : null;
 
-  const conditions = ['whatsapp_sent = FALSE'];
-  const params: unknown[] = [];
+  const conditions = ['school_id = $1', 'whatsapp_sent = FALSE'];
+  const params: unknown[] = [req.schoolId!];
   if (examCycle) {
     params.push(examCycle);
     conditions.push(`exam_cycle = $${params.length}`);
@@ -221,7 +227,7 @@ router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), async 
 
   let sentCount = 0;
   for (const r of pending.rows) {
-    const ok = await sendResultWhatsApp(r.id);
+    const ok = await sendResultWhatsApp(req.schoolId!, r.id);
     if (ok) sentCount++;
   }
 
@@ -244,7 +250,8 @@ router.get('/public/report-card/:token', async (req, res) => {
   }
 
   const school = await db.queryOne(
-    'SELECT school_name, tagline, address, phone, email, academic_session, principal_name FROM school_settings WHERE id = 1'
+    'SELECT school_name, tagline, address, phone, email, academic_session, principal_name FROM school_settings WHERE school_id = $1',
+    [row.school_id]
   );
   res.json({ reportCard: row, school });
 });

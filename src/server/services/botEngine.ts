@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { getPublicBaseUrl, normalizePhone, sendWhatsAppMessage, type WhatsAppMessageRow } from './whatsapp.js';
 
 interface SchoolSettings {
+  school_id: number;
   school_name: string;
   tagline: string;
   address: string;
@@ -43,6 +44,7 @@ interface SchoolSettings {
 }
 
 interface SessionState {
+  school_id: number;
   phone: string;
   step: string;
   draft_json: Record<string, any>;
@@ -50,8 +52,8 @@ interface SessionState {
   bot_paused: boolean;
 }
 
-async function getSchoolSettings(): Promise<SchoolSettings> {
-  const row = await db.queryOne<SchoolSettings>('SELECT * FROM school_settings WHERE id = 1');
+async function getSchoolSettings(schoolId: number): Promise<SchoolSettings> {
+  const row = await db.queryOne<SchoolSettings>('SELECT * FROM school_settings WHERE school_id = $1', [schoolId]);
   if (!row) throw new Error('School settings not initialized');
   return row;
 }
@@ -135,8 +137,11 @@ function formatFacilitiesReply(settings: SchoolSettings): string {
   ].join('\n');
 }
 
-async function formatClassesReply(settings: SchoolSettings): Promise<string> {
-  const clsRows = await db.query<{ name: string }>('SELECT DISTINCT name FROM classes ORDER BY name ASC');
+async function formatClassesReply(schoolId: number, settings: SchoolSettings): Promise<string> {
+  const clsRows = await db.query<{ name: string }>(
+    'SELECT DISTINCT name FROM classes WHERE school_id = $1 ORDER BY name ASC',
+    [schoolId]
+  );
   const classLine =
     clsRows.rows.length > 0
       ? `• *Available Classes*: ${clsRows.rows.map((c) => c.name).join(', ')}`
@@ -172,7 +177,7 @@ function formatAdmissionProcessReply(settings: SchoolSettings): string {
 }
 
 async function tryGeminiAnswer(question: string, settings: SchoolSettings): Promise<string | null> {
-  const apiKey = config.geminiApiKey || settings.gemini_api_key || '';
+  const apiKey = settings.gemini_api_key || config.geminiApiKey || '';
   if (!apiKey) return null;
 
   try {
@@ -216,6 +221,7 @@ async function tryGeminiAnswer(question: string, settings: SchoolSettings): Prom
 }
 
 async function upsertInquiryFromBot(params: {
+  schoolId: number;
   phone: string;
   topic: string;
   parentName?: string;
@@ -239,7 +245,7 @@ async function upsertInquiryFromBot(params: {
            status = COALESCE($7, status),
            inquiry_topic = COALESCE($8, inquiry_topic),
            updated_at = NOW()
-       WHERE id = $9
+       WHERE id = $9 AND school_id = $10
        RETURNING id, inquiry_token`,
       [
         params.parentName ?? null,
@@ -251,6 +257,7 @@ async function upsertInquiryFromBot(params: {
         params.status ?? null,
         params.topic,
         params.existingInquiryId,
+        params.schoolId,
       ]
     );
     if (updated) return updated;
@@ -259,11 +266,12 @@ async function upsertInquiryFromBot(params: {
   const token = `adm_${crypto.randomBytes(5).toString('hex')}`;
   const created = await db.queryOne<{ id: number; inquiry_token: string }>(
     `INSERT INTO admission_inquiries (
-      inquiry_token, parent_name, parent_whatsapp, student_name, applying_class,
+      school_id, inquiry_token, parent_name, parent_whatsapp, student_name, applying_class,
       transport_needed, locality, source, inquiry_topic, status, preferred_visit_date
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'whatsapp', $8, $9, $10)
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'whatsapp', $9, $10, $11)
     RETURNING id, inquiry_token`,
     [
+      params.schoolId,
       token,
       params.parentName || null,
       params.phone,
@@ -280,6 +288,7 @@ async function upsertInquiryFromBot(params: {
 }
 
 export async function handleIncomingWhatsAppMessage(opts: {
+  schoolId: number;
   rawPhone: string;
   contactName?: string;
   text: string;
@@ -292,21 +301,20 @@ export async function handleIncomingWhatsAppMessage(opts: {
   const phone = normalizePhone(opts.rawPhone);
   const body = opts.text.trim();
   const lower = body.toLowerCase();
-  const settings = await getSchoolSettings();
+  const settings = await getSchoolSettings(opts.schoolId);
 
-  // Check if known parent in student directory
   const knownStudent = await db.queryOne<{ id: number; full_name: string; parent_name: string }>(
-    'SELECT id, full_name, parent_name FROM students WHERE parent_whatsapp = $1 LIMIT 1',
-    [phone]
+    'SELECT id, full_name, parent_name FROM students WHERE school_id = $1 AND parent_whatsapp = $2 LIMIT 1',
+    [opts.schoolId, phone]
   );
 
-  // Record inbound message
   const inboundMessage = (await db.queryOne<WhatsAppMessageRow>(
     `INSERT INTO whatsapp_messages (
-      phone, contact_name, direction, category, body, provider, provider_message_id, delivery_status, student_id
-    ) VALUES ($1, $2, 'inbound', 'admission_bot', $3, $4, $5, 'delivered', $6)
+      school_id, phone, contact_name, direction, category, body, provider, provider_message_id, delivery_status, student_id
+    ) VALUES ($1, $2, $3, 'inbound', 'admission_bot', $4, $5, $6, 'delivered', $7)
     RETURNING *`,
     [
+      opts.schoolId,
       phone,
       opts.contactName || knownStudent?.parent_name || null,
       body,
@@ -316,16 +324,17 @@ export async function handleIncomingWhatsAppMessage(opts: {
     ]
   ))!;
 
-  // Load or initialize session
-  let session = await db.queryOne<SessionState>('SELECT * FROM whatsapp_sessions WHERE phone = $1', [phone]);
+  let session = await db.queryOne<SessionState>(
+    'SELECT * FROM whatsapp_sessions WHERE school_id = $1 AND phone = $2',
+    [opts.schoolId, phone]
+  );
   if (!session) {
     session = (await db.queryOne<SessionState>(
-      `INSERT INTO whatsapp_sessions (phone, step, draft_json) VALUES ($1, 'idle', '{}'::jsonb) RETURNING *`,
-      [phone]
+      `INSERT INTO whatsapp_sessions (school_id, phone, step, draft_json) VALUES ($1, $2, 'idle', '{}'::jsonb) RETURNING *`,
+      [opts.schoolId, phone]
     ))!;
   }
 
-  // If staff manually paused bot for live human chat, don't auto-reply unless user types MENU or RESET
   if (session.bot_paused && !/^(menu|hi|hello|reset|start)$/i.test(lower)) {
     return { inboundMessage, outboundReplies: [] };
   }
@@ -336,6 +345,7 @@ export async function handleIncomingWhatsAppMessage(opts: {
 
   const sendReply = async (replyText: string, category = 'admission_bot') => {
     const msg = await sendWhatsAppMessage({
+      schoolId: opts.schoolId,
       phone,
       contactName: opts.contactName || session?.draft_json?.parentName || knownStudent?.parent_name || null,
       category,
@@ -346,43 +356,41 @@ export async function handleIncomingWhatsAppMessage(opts: {
     outboundReplies.push(msg);
   };
 
-  // Global reset/cancel commands
   if (/^(menu|cancel|stop|restart|reset|0)$/i.test(lower)) {
     await db.query(
-      `UPDATE whatsapp_sessions SET step = 'idle', bot_paused = FALSE, updated_at = NOW() WHERE phone = $1`,
-      [phone]
+      `UPDATE whatsapp_sessions SET step = 'idle', bot_paused = FALSE, updated_at = NOW() WHERE school_id = $1 AND phone = $2`,
+      [opts.schoolId, phone]
     );
     await sendReply(buildMainMenu(settings));
     return { inboundMessage, outboundReplies };
   }
 
-  // Handle active multi-step Admission Lead Capture flow
   if (session.step === 'collect_parent_name') {
     const draft = { ...(session.draft_json || {}), parentName: body };
-    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_student_name', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
-      JSON.stringify(draft),
-      phone,
-    ]);
+    await db.query(
+      `UPDATE whatsapp_sessions SET step = 'collect_student_name', draft_json = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`,
+      [JSON.stringify(draft), opts.schoolId, phone]
+    );
     await sendReply(`Thank you, *${body}*! 😊\n\nWhat is the *Student's Full Name*?`);
     return { inboundMessage, outboundReplies };
   }
 
   if (session.step === 'collect_student_name') {
     const draft = { ...(session.draft_json || {}), studentName: body };
-    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_class', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
-      JSON.stringify(draft),
-      phone,
-    ]);
-    await sendReply(`Great! Which *Class* are you seeking admission for *${body}*? (e.g., Nursery, KG, Class 1, Class 5, Class 9, Class 11 Science)`);
+    await db.query(
+      `UPDATE whatsapp_sessions SET step = 'collect_class', draft_json = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`,
+      [JSON.stringify(draft), opts.schoolId, phone]
+    );
+    await sendReply(`Great! Which *Class* are you seeking admission for *${body}*? (e.g., Nursery, KG, Class 1, Class 5, Class 9)`);
     return { inboundMessage, outboundReplies };
   }
 
   if (session.step === 'collect_class') {
     const draft = { ...(session.draft_json || {}), applyingClass: body };
-    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_transport', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
-      JSON.stringify(draft),
-      phone,
-    ]);
+    await db.query(
+      `UPDATE whatsapp_sessions SET step = 'collect_transport', draft_json = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`,
+      [JSON.stringify(draft), opts.schoolId, phone]
+    );
     await sendReply(
       `Noted (*${body}*). Will you require *School Bus Transport*? If yes, please share your *Area / Locality* (or reply *No* if self-drop).`
     );
@@ -396,10 +404,10 @@ export async function handleIncomingWhatsAppMessage(opts: {
       transportNeeded: !noTransport,
       locality: noTransport ? 'Self Drop' : body,
     };
-    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_visit_date', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
-      JSON.stringify(draft),
-      phone,
-    ]);
+    await db.query(
+      `UPDATE whatsapp_sessions SET step = 'collect_visit_date', draft_json = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`,
+      [JSON.stringify(draft), opts.schoolId, phone]
+    );
     await sendReply(
       `Almost done! When would you prefer a *Counselor Callback or Campus Visit*? (e.g., Tomorrow 11 AM, This Saturday, or type *Call ASAP*)`
     );
@@ -409,6 +417,7 @@ export async function handleIncomingWhatsAppMessage(opts: {
   if (session.step === 'collect_visit_date') {
     const draft: Record<string, any> = { ...(session.draft_json || {}), visitDate: body };
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Admission Application via WhatsApp',
       parentName: draft.parentName,
@@ -421,13 +430,12 @@ export async function handleIncomingWhatsAppMessage(opts: {
       existingInquiryId: session.last_inquiry_id,
     });
 
+    await db.query(`UPDATE admission_inquiries SET dept_notified = TRUE, updated_at = NOW() WHERE id = $1`, [
+      inquiry.id,
+    ]);
     await db.query(
-      `UPDATE admission_inquiries SET dept_notified = TRUE, updated_at = NOW() WHERE id = $1`,
-      [inquiry.id]
-    );
-    await db.query(
-      `UPDATE whatsapp_sessions SET step = 'idle', draft_json = $1, last_inquiry_id = $2, updated_at = NOW() WHERE phone = $3`,
-      [JSON.stringify(draft), inquiry.id, phone]
+      `UPDATE whatsapp_sessions SET step = 'idle', draft_json = $1, last_inquiry_id = $2, updated_at = NOW() WHERE school_id = $3 AND phone = $4`,
+      [JSON.stringify(draft), inquiry.id, opts.schoolId, phone]
     );
 
     const formUrl = `${baseUrl}/apply/${inquiry.inquiry_token}`;
@@ -447,7 +455,6 @@ export async function handleIncomingWhatsAppMessage(opts: {
       ].join('\n')
     );
 
-    // Automatically notify School Admissions Department on WhatsApp!
     if (settings.admission_officer_phone) {
       const deptAlert = [
         `🔔 *NEW ADMISSION LEAD (#ADM-${inquiry.id})*`,
@@ -459,6 +466,7 @@ export async function handleIncomingWhatsAppMessage(opts: {
       ].join('\n');
 
       const alertMsg = await sendWhatsAppMessage({
+        schoolId: opts.schoolId,
         phone: settings.admission_officer_phone,
         contactName: settings.admission_officer_name || 'Admissions Desk',
         category: 'admission_alert',
@@ -471,41 +479,33 @@ export async function handleIncomingWhatsAppMessage(opts: {
     return { inboundMessage, outboundReplies };
   }
 
-  // Intent Classification for idle state (English + Hinglish keywords)
   const wantsApply =
     lower === '5' ||
     /\b(apply|admission form|interested|enroll|enrol|register|admission chahiye|form bhejo|form send|admit|join)\b/i.test(lower);
-
   const wantsCounselor =
     lower === '6' || /\b(human|counselor|counsellor|call me|talk to staff|agent|representative|baat karna|phone)\b/i.test(lower);
-
   const wantsFees =
     lower === '1' || /\b(fee|fees|charges|tuition|cost|kitni|paisa|kharcha|installment|quarterly|scholarship)\b/i.test(lower);
-
   const wantsClasses =
     lower === '2' || /\b(class|classes|nursery|kg|cbse|board|syllabus|timing|timings|hours|stream|curriculum)\b/i.test(lower);
-
   const wantsTransport =
     lower === '3' || /\b(bus|transport|van|route|pickup|drop|cab|gaadi|area|sector)\b/i.test(lower);
-
   const wantsFacilities =
     lower === '4' || /\b(facility|facilities|lab|labs|sports|library|cctv|ac|smart class|campus|hostel|playground)\b/i.test(lower);
-
-  const wantsProcess =
-    /\b(process|document|documents|age|criteria|kaise|procedure|admission)\b/i.test(lower);
-
+  const wantsProcess = /\b(process|document|documents|age|criteria|kaise|procedure|admission)\b/i.test(lower);
   const isGreeting = /^(hi|hello|hey|namaste|good morning|good afternoon|good evening|hii|helo|start)$/i.test(lower);
 
   if (wantsApply) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Started Admission Application',
       status: 'new',
       existingInquiryId: session.last_inquiry_id,
     });
     await db.query(
-      `UPDATE whatsapp_sessions SET step = 'collect_parent_name', draft_json = '{}'::jsonb, last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`,
-      [inquiry.id, phone]
+      `UPDATE whatsapp_sessions SET step = 'collect_parent_name', draft_json = '{}'::jsonb, last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`,
+      [inquiry.id, opts.schoolId, phone]
     );
     await sendReply(
       `Wonderful! Let's complete your quick admission inquiry in 30 seconds so I can send your personalized *Admission Form*.\n\n1/5 — What is the *Parent / Guardian's Full Name*?`
@@ -515,6 +515,7 @@ export async function handleIncomingWhatsAppMessage(opts: {
 
   if (wantsCounselor) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Requested Counselor Callback',
       parentName: opts.contactName || knownStudent?.parent_name,
@@ -522,7 +523,11 @@ export async function handleIncomingWhatsAppMessage(opts: {
       existingInquiryId: session.last_inquiry_id,
     });
     await db.query(`UPDATE admission_inquiries SET dept_notified = TRUE, updated_at = NOW() WHERE id = $1`, [inquiry.id]);
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+      inquiry.id,
+      opts.schoolId,
+      phone,
+    ]);
 
     await sendReply(
       `📞 I have alerted our Admissions Counselor (*${settings.admission_officer_name || 'Admissions Desk'}*) with your number (${phone}).\n\nYou can also call our helpline at *${settings.phone}* between ${settings.school_timings}.\n\nOr reply *APPLY* to get the instant online admission form!`
@@ -530,6 +535,7 @@ export async function handleIncomingWhatsAppMessage(opts: {
 
     if (settings.admission_officer_phone) {
       const alertMsg = await sendWhatsAppMessage({
+        schoolId: opts.schoolId,
         phone: settings.admission_officer_phone,
         contactName: settings.admission_officer_name || 'Admissions Desk',
         category: 'admission_alert',
@@ -543,65 +549,90 @@ export async function handleIncomingWhatsAppMessage(opts: {
 
   if (wantsFees) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Fee Structure Inquiry',
       parentName: opts.contactName,
       status: 'new',
       existingInquiryId: session.last_inquiry_id,
     });
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+      inquiry.id,
+      opts.schoolId,
+      phone,
+    ]);
     await sendReply(formatFeesReply(settings));
     return { inboundMessage, outboundReplies };
   }
 
   if (wantsTransport) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Transport & Bus Routes Inquiry',
       parentName: opts.contactName,
       status: 'new',
       existingInquiryId: session.last_inquiry_id,
     });
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+      inquiry.id,
+      opts.schoolId,
+      phone,
+    ]);
     await sendReply(formatTransportReply(settings));
     return { inboundMessage, outboundReplies };
   }
 
   if (wantsFacilities) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Campus & Facilities Inquiry',
       parentName: opts.contactName,
       status: 'new',
       existingInquiryId: session.last_inquiry_id,
     });
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+      inquiry.id,
+      opts.schoolId,
+      phone,
+    ]);
     await sendReply(formatFacilitiesReply(settings));
     return { inboundMessage, outboundReplies };
   }
 
   if (wantsClasses) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Classes & Curriculum Inquiry',
       parentName: opts.contactName,
       status: 'new',
       existingInquiryId: session.last_inquiry_id,
     });
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
-    await sendReply(await formatClassesReply(settings));
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+      inquiry.id,
+      opts.schoolId,
+      phone,
+    ]);
+    await sendReply(await formatClassesReply(opts.schoolId, settings));
     return { inboundMessage, outboundReplies };
   }
 
   if (wantsProcess) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: 'Admission Process Inquiry',
       parentName: opts.contactName,
       status: 'new',
       existingInquiryId: session.last_inquiry_id,
     });
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+      inquiry.id,
+      opts.schoolId,
+      phone,
+    ]);
     await sendReply(formatAdmissionProcessReply(settings));
     return { inboundMessage, outboundReplies };
   }
@@ -611,30 +642,38 @@ export async function handleIncomingWhatsAppMessage(opts: {
     return { inboundMessage, outboundReplies };
   }
 
-  // Try optional Gemini AI smart reply for custom freeform parent queries
   const aiAnswer = await tryGeminiAnswer(body, settings);
   if (aiAnswer) {
     const inquiry = await upsertInquiryFromBot({
+      schoolId: opts.schoolId,
       phone,
       topic: `Custom Inquiry: ${body.slice(0, 60)}`,
       parentName: opts.contactName,
       status: 'new',
       existingInquiryId: session.last_inquiry_id,
     });
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+      inquiry.id,
+      opts.schoolId,
+      phone,
+    ]);
     await sendReply(aiAnswer);
     return { inboundMessage, outboundReplies };
   }
 
-  // Fallback helpful response + menu
   const inquiry = await upsertInquiryFromBot({
+    schoolId: opts.schoolId,
     phone,
     topic: `General Inquiry: ${body.slice(0, 60)}`,
     parentName: opts.contactName,
     status: 'new',
     existingInquiryId: session.last_inquiry_id,
   });
-  await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+  await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+    inquiry.id,
+    opts.schoolId,
+    phone,
+  ]);
   await sendReply(
     `Thank you for messaging *${settings.school_name}*! I've logged your query for our Admissions team.\n\nMeanwhile, choose an option below:\n\n${buildMainMenu(settings)}`
   );

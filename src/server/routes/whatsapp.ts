@@ -1,25 +1,12 @@
 import { Router } from 'express';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { config } from '../config.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { handleIncomingWhatsAppMessage } from '../services/botEngine.js';
-import { runAutomatedJobs } from '../services/scheduler.js';
+import { runAutomatedJobsForSchool } from '../services/scheduler.js';
 import { getWhatsAppConfig, normalizePhone, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
-
-// Meta Cloud API Webhook Verification (GET)
-router.get('/webhooks/whatsapp', async (req, res) => {
-  const mode = req.query['hub.mode'];
-  const token = req.query['hub.verify_token'];
-  const challenge = req.query['hub.challenge'];
-
-  const waConfig = await getWhatsAppConfig();
-  if (mode === 'subscribe' && token === waConfig.verifyToken) {
-    res.status(200).send(String(challenge || ''));
-    return;
-  }
-  res.status(403).send('Forbidden: Verify token mismatch');
-});
 
 function escapeXml(str: string): string {
   return str
@@ -30,28 +17,104 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-// Meta Cloud API & Twilio WhatsApp Incoming Webhook (POST)
-router.post('/webhooks/whatsapp', async (req, res) => {
+async function resolveSchoolIdForWebhook(opts: {
+  slug?: string;
+  metaPhoneNumberId?: string;
+  twilioTo?: string;
+}): Promise<number | null> {
+  if (opts.slug) {
+    const s = await db.queryOne<{ id: number }>('SELECT id FROM schools WHERE slug = $1 AND is_active = TRUE', [
+      opts.slug.trim().toLowerCase(),
+    ]);
+    return s?.id ?? null;
+  }
+  if (opts.metaPhoneNumberId) {
+    const s = await db.queryOne<{ school_id: number }>(
+      `SELECT ss.school_id FROM school_settings ss
+       JOIN schools s ON s.id = ss.school_id
+       WHERE ss.whatsapp_phone_number_id = $1 AND s.is_active = TRUE LIMIT 1`,
+      [opts.metaPhoneNumberId]
+    );
+    if (s) return s.school_id;
+  }
+  if (opts.twilioTo) {
+    const normalized = normalizePhone(opts.twilioTo);
+    const s = await db.queryOne<{ school_id: number }>(
+      `SELECT ss.school_id FROM school_settings ss
+       JOIN schools s ON s.id = ss.school_id
+       WHERE ss.twilio_whatsapp_number = $1 AND s.is_active = TRUE LIMIT 1`,
+      [normalized]
+    );
+    if (s) return s.school_id;
+  }
+  const first = await db.queryOne<{ id: number }>('SELECT id FROM schools WHERE is_active = TRUE ORDER BY id ASC LIMIT 1');
+  return first?.id ?? null;
+}
+
+// Meta Cloud API Webhook Verification (GET /api/webhooks/whatsapp/:slug?)
+router.get('/webhooks/whatsapp/:slug?', async (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = String(req.query['hub.verify_token'] || '');
+  const challenge = req.query['hub.challenge'];
+
+  if (mode !== 'subscribe' || !token) {
+    res.status(403).send('Forbidden');
+    return;
+  }
+
+  if (req.params.slug) {
+    const school = await db.queryOne<{ id: number }>('SELECT id FROM schools WHERE slug = $1', [
+      req.params.slug.toLowerCase(),
+    ]);
+    if (school) {
+      const waConfig = await getWhatsAppConfig(school.id);
+      if (token === waConfig.verifyToken) {
+        res.status(200).send(String(challenge || ''));
+        return;
+      }
+    }
+    res.status(403).send('Forbidden: Verify token mismatch');
+    return;
+  }
+
+  const matched = await db.queryOne<{ school_id: number }>(
+    'SELECT school_id FROM school_settings WHERE whatsapp_verify_token = $1 LIMIT 1',
+    [token]
+  );
+  if (matched || token === config.whatsapp.verifyToken) {
+    res.status(200).send(String(challenge || ''));
+    return;
+  }
+  res.status(403).send('Forbidden: Verify token mismatch');
+});
+
+// Meta Cloud API & Twilio WhatsApp Incoming Webhook (POST /api/webhooks/whatsapp/:slug?)
+router.post('/webhooks/whatsapp/:slug?', async (req, res) => {
   try {
     const payload = req.body || {};
+    const slug = req.params.slug;
 
     // 1. Meta Cloud API format
     if (payload.object === 'whatsapp_business_account' && Array.isArray(payload.entry)) {
       for (const entry of payload.entry) {
         for (const change of entry.changes || []) {
           const value = change.value || {};
-          // Update delivery status ticks
+          const schoolId = await resolveSchoolIdForWebhook({
+            slug,
+            metaPhoneNumberId: value.metadata?.phone_number_id,
+          });
+          if (!schoolId) continue;
+
           if (Array.isArray(value.statuses)) {
             for (const st of value.statuses) {
               if (st.id && st.status) {
-                await db.query(`UPDATE whatsapp_messages SET delivery_status = $1 WHERE provider_message_id = $2`, [
-                  st.status,
-                  st.id,
-                ]);
+                await db.query(
+                  `UPDATE whatsapp_messages SET delivery_status = $1 WHERE provider_message_id = $2 AND school_id = $3`,
+                  [st.status, st.id, schoolId]
+                );
               }
             }
           }
-          // Process incoming parent messages
           if (Array.isArray(value.messages)) {
             const contactsMap = new Map<string, string>();
             for (const c of value.contacts || []) {
@@ -66,6 +129,7 @@ router.post('/webhooks/whatsapp', async (req, res) => {
                 '';
               if (msg.from && text) {
                 await handleIncomingWhatsAppMessage({
+                  schoolId,
                   rawPhone: msg.from,
                   contactName: contactsMap.get(msg.from),
                   text,
@@ -81,13 +145,23 @@ router.post('/webhooks/whatsapp', async (req, res) => {
       return;
     }
 
-    // 2. Twilio WhatsApp Webhook format (x-www-form-urlencoded or JSON)
+    // 2. Twilio WhatsApp Webhook format
     if (payload.From && payload.Body) {
-      const waConfig = await getWhatsAppConfig();
+      const schoolId = await resolveSchoolIdForWebhook({
+        slug,
+        twilioTo: payload.To ? String(payload.To) : undefined,
+      });
+      if (!schoolId) {
+        res.status(200).type('text/xml').send('<Response></Response>');
+        return;
+      }
+
+      const waConfig = await getWhatsAppConfig(schoolId);
       const canUseTwilioRest =
         waConfig.provider === 'twilio' && Boolean(waConfig.twilioSid && waConfig.twilioAuthToken && waConfig.twilioNumber);
 
       const botResult = await handleIncomingWhatsAppMessage({
+        schoolId,
         rawPhone: String(payload.From),
         contactName: payload.ProfileName ? String(payload.ProfileName) : undefined,
         text: String(payload.Body),
@@ -95,7 +169,6 @@ router.post('/webhooks/whatsapp', async (req, res) => {
         providerMessageId: payload.MessageSid ? String(payload.MessageSid) : undefined,
       });
 
-      // If Twilio REST API wasn't configured/active yet, reply directly via TwiML so parent still receives the bot reply!
       if (!canUseTwilioRest && botResult.outboundReplies.length > 0) {
         const xmlMessages = botResult.outboundReplies
           .filter((m) => m.category !== 'admission_alert')
@@ -109,7 +182,7 @@ router.post('/webhooks/whatsapp', async (req, res) => {
       return;
     }
 
-    // 3. Twilio WhatsApp Delivery Status Callback
+    // 3. Twilio Delivery Status Callback
     if (payload.MessageSid && (payload.MessageStatus || payload.SmsStatus)) {
       const st = String(payload.MessageStatus || payload.SmsStatus).toLowerCase();
       const mappedStatus = st === 'undelivered' ? 'failed' : st;
@@ -131,10 +204,10 @@ router.post('/webhooks/whatsapp', async (req, res) => {
   }
 });
 
-// Built-in Live WhatsApp Simulator Endpoint (uses the exact same botEngine!)
-router.post('/simulator/incoming', requireAuth, requireRole('admission'), async (req, res) => {
+// Built-in Live WhatsApp Simulator Endpoint
+router.post('/simulator/incoming', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   try {
-    const phone = normalizePhone(String(req.body.phone || '+919900112233'));
+    const phone = normalizePhone(String(req.body.phone || '+919000000001'));
     const contactName = req.body.contactName ? String(req.body.contactName) : undefined;
     const text = String(req.body.text || '').trim();
     if (!text) {
@@ -143,6 +216,7 @@ router.post('/simulator/incoming', requireAuth, requireRole('admission'), async 
     }
 
     const result = await handleIncomingWhatsAppMessage({
+      schoolId: req.schoolId!,
       rawPhone: phone,
       contactName,
       text,
@@ -154,7 +228,7 @@ router.post('/simulator/incoming', requireAuth, requireRole('admission'), async 
   }
 });
 
-router.get('/whatsapp/threads', requireAuth, requireRole('admission'), async (_req, res) => {
+router.get('/whatsapp/threads', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   const result = await db.query(
     `SELECT DISTINCT ON (m.phone)
        m.phone,
@@ -167,37 +241,42 @@ router.get('/whatsapp/threads', requireAuth, requireRole('admission'), async (_r
        ws.step AS bot_step,
        COALESCE(ws.bot_paused, FALSE) AS bot_paused
      FROM whatsapp_messages m
-     LEFT JOIN students s ON s.parent_whatsapp = m.phone
-     LEFT JOIN admission_inquiries ai ON ai.parent_whatsapp = m.phone
-     LEFT JOIN whatsapp_sessions ws ON ws.phone = m.phone
-     ORDER BY m.phone, m.created_at DESC, m.id DESC`
+     LEFT JOIN students s ON s.parent_whatsapp = m.phone AND s.school_id = m.school_id
+     LEFT JOIN admission_inquiries ai ON ai.parent_whatsapp = m.phone AND ai.school_id = m.school_id
+     LEFT JOIN whatsapp_sessions ws ON ws.phone = m.phone AND ws.school_id = m.school_id
+     WHERE m.school_id = $1
+     ORDER BY m.phone, m.created_at DESC, m.id DESC`,
+    [req.schoolId!]
   );
 
-  // Sort threads newest first
   const threads = result.rows.sort((a: any, b: any) => new Date(b.last_at).getTime() - new Date(a.last_at).getTime());
   res.json({ threads });
 });
 
-router.get('/whatsapp/threads/:phone', requireAuth, requireRole('admission'), async (req, res) => {
+router.get('/whatsapp/threads/:phone', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   const phone = normalizePhone(decodeURIComponent(req.params.phone));
+  const schoolId = req.schoolId!;
   const messages = await db.query(
-    `SELECT * FROM whatsapp_messages WHERE phone = $1 ORDER BY created_at ASC, id ASC`,
-    [phone]
+    `SELECT * FROM whatsapp_messages WHERE school_id = $1 AND phone = $2 ORDER BY created_at ASC, id ASC`,
+    [schoolId, phone]
   );
-  const session = await db.queryOne('SELECT * FROM whatsapp_sessions WHERE phone = $1', [phone]);
+  const session = await db.queryOne('SELECT * FROM whatsapp_sessions WHERE school_id = $1 AND phone = $2', [
+    schoolId,
+    phone,
+  ]);
   const student = await db.queryOne(
     `SELECT s.*, c.name AS class_name, c.section AS class_section
-     FROM students s JOIN classes c ON c.id = s.class_id WHERE s.parent_whatsapp = $1 LIMIT 1`,
-    [phone]
+     FROM students s JOIN classes c ON c.id = s.class_id WHERE s.school_id = $1 AND s.parent_whatsapp = $2 LIMIT 1`,
+    [schoolId, phone]
   );
   const inquiry = await db.queryOne(
-    `SELECT * FROM admission_inquiries WHERE parent_whatsapp = $1 ORDER BY updated_at DESC LIMIT 1`,
-    [phone]
+    `SELECT * FROM admission_inquiries WHERE school_id = $1 AND parent_whatsapp = $2 ORDER BY updated_at DESC LIMIT 1`,
+    [schoolId, phone]
   );
   res.json({ phone, messages: messages.rows, session, student, inquiry });
 });
 
-router.post('/whatsapp/threads/:phone/reply', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/whatsapp/threads/:phone/reply', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   const phone = normalizePhone(decodeURIComponent(req.params.phone));
   const text = String(req.body.text || '').trim();
   if (!text) {
@@ -206,6 +285,7 @@ router.post('/whatsapp/threads/:phone/reply', requireAuth, requireRole('admissio
   }
 
   const msg = await sendWhatsAppMessage({
+    schoolId: req.schoolId!,
     phone,
     category: 'manual_reply',
     body: text,
@@ -213,32 +293,32 @@ router.post('/whatsapp/threads/:phone/reply', requireAuth, requireRole('admissio
 
   if (req.body.pauseBot) {
     await db.query(
-      `INSERT INTO whatsapp_sessions (phone, bot_paused) VALUES ($1, TRUE)
-       ON CONFLICT (phone) DO UPDATE SET bot_paused = TRUE, updated_at = NOW()`,
-      [phone]
+      `INSERT INTO whatsapp_sessions (school_id, phone, bot_paused) VALUES ($1, $2, TRUE)
+       ON CONFLICT (school_id, phone) DO UPDATE SET bot_paused = TRUE, updated_at = NOW()`,
+      [req.schoolId!, phone]
     );
   }
 
   res.status(201).json({ message: msg });
 });
 
-router.post('/whatsapp/threads/:phone/toggle-bot', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/whatsapp/threads/:phone/toggle-bot', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   const phone = normalizePhone(decodeURIComponent(req.params.phone));
   const paused = Boolean(req.body.paused);
   await db.query(
-    `INSERT INTO whatsapp_sessions (phone, bot_paused) VALUES ($1, $2)
-     ON CONFLICT (phone) DO UPDATE SET bot_paused = $2, updated_at = NOW()`,
-    [phone, paused]
+    `INSERT INTO whatsapp_sessions (school_id, phone, bot_paused) VALUES ($1, $2, $3)
+     ON CONFLICT (school_id, phone) DO UPDATE SET bot_paused = $3, updated_at = NOW()`,
+    [req.schoolId!, phone, paused]
   );
   res.json({ ok: true, botPaused: paused });
 });
 
-router.get('/whatsapp/logs', requireAuth, async (req, res) => {
+router.get('/whatsapp/logs', requireAuth, requireSchoolContext, async (req, res) => {
   const category = typeof req.query.category === 'string' ? req.query.category : '';
   const direction = typeof req.query.direction === 'string' ? req.query.direction : '';
 
-  const conditions: string[] = [];
-  const params: unknown[] = [];
+  const conditions: string[] = ['school_id = $1'];
+  const params: unknown[] = [req.schoolId!];
   if (category && category !== 'all') {
     params.push(category);
     conditions.push(`category = $${params.length}`);
@@ -248,42 +328,47 @@ router.get('/whatsapp/logs', requireAuth, async (req, res) => {
     conditions.push(`direction = $${params.length}`);
   }
 
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const logs = await db.query(
-    `SELECT * FROM whatsapp_messages ${where} ORDER BY created_at DESC, id DESC LIMIT 200`,
+    `SELECT * FROM whatsapp_messages WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT 200`,
     params
   );
   res.json({ logs: logs.rows });
 });
 
-router.post('/automations/run-now', requireAuth, requireRole('accounts'), async (_req, res) => {
-  const result = await runAutomatedJobs('manual');
+router.post('/automations/run-now', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
+  const result = await runAutomatedJobsForSchool(req.schoolId!, 'manual');
   res.json(result);
 });
 
-router.get('/automations/runs', requireAuth, async (_req, res) => {
-  const runs = await db.query('SELECT * FROM automation_runs ORDER BY created_at DESC LIMIT 50');
+router.get('/automations/runs', requireAuth, requireSchoolContext, async (req, res) => {
+  const runs = await db.query(
+    'SELECT * FROM automation_runs WHERE school_id = $1 ORDER BY created_at DESC LIMIT 50',
+    [req.schoolId!]
+  );
   res.json({ runs: runs.rows });
 });
 
-router.get('/dashboard/overview', requireAuth, async (_req, res) => {
+router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req, res) => {
+  const sid = req.schoolId!;
   const [studentsCount, inquiriesStats, feeStats, waStats, upcomingExams, recentInquiries, recentMessages, recentRuns] =
     await Promise.all([
-      db.queryOne<{ total: string }>(`SELECT COUNT(*)::text AS total FROM students WHERE status = 'active'`),
+      db.queryOne<{ total: string }>(`SELECT COUNT(*)::text AS total FROM students WHERE school_id = $1 AND status = 'active'`, [sid]),
       db.queryOne<{ total: string; new_count: string; form_sent: string; admitted: string }>(
         `SELECT
            COUNT(*)::text AS total,
            COUNT(*) FILTER (WHERE status IN ('new', 'form_submitted', 'follow_up'))::text AS new_count,
            COUNT(*) FILTER (WHERE status = 'form_sent')::text AS form_sent,
            COUNT(*) FILTER (WHERE status = 'admitted')::text AS admitted
-         FROM admission_inquiries`
+         FROM admission_inquiries WHERE school_id = $1`,
+        [sid]
       ),
       db.queryOne<{ pending_amount: string; overdue_count: string; collected_amount: string }>(
         `SELECT
            COALESCE(SUM(amount_due - amount_paid) FILTER (WHERE status != 'paid'), 0)::text AS pending_amount,
            COUNT(*) FILTER (WHERE status = 'overdue')::text AS overdue_count,
            COALESCE(SUM(amount_paid), 0)::text AS collected_amount
-         FROM fee_invoices`
+         FROM fee_invoices WHERE school_id = $1`,
+        [sid]
       ),
       db.queryOne<{ total_sent: string; total_inbound: string; homework_sent: string; reminders_sent: string }>(
         `SELECT
@@ -291,20 +376,25 @@ router.get('/dashboard/overview', requireAuth, async (_req, res) => {
            COUNT(*) FILTER (WHERE direction = 'inbound')::text AS total_inbound,
            COUNT(*) FILTER (WHERE category = 'homework')::text AS homework_sent,
            COUNT(*) FILTER (WHERE category IN ('exam_reminder', 'fee_reminder'))::text AS reminders_sent
-         FROM whatsapp_messages`
+         FROM whatsapp_messages WHERE school_id = $1`,
+        [sid]
       ),
       db.query(
         `SELECT e.*, c.name AS class_name, c.section AS class_section
          FROM exams e JOIN classes c ON c.id = e.class_id
-         ORDER BY e.exam_date ASC LIMIT 5`
+         WHERE e.school_id = $1
+         ORDER BY e.exam_date ASC LIMIT 5`,
+        [sid]
       ),
-      db.query(`SELECT * FROM admission_inquiries ORDER BY updated_at DESC LIMIT 5`),
-      db.query(`SELECT * FROM whatsapp_messages ORDER BY created_at DESC, id DESC LIMIT 8`),
-      db.query(`SELECT * FROM automation_runs ORDER BY created_at DESC LIMIT 5`),
+      db.query(`SELECT * FROM admission_inquiries WHERE school_id = $1 ORDER BY updated_at DESC LIMIT 5`, [sid]),
+      db.query(`SELECT * FROM whatsapp_messages WHERE school_id = $1 ORDER BY created_at DESC, id DESC LIMIT 8`, [sid]),
+      db.query(`SELECT * FROM automation_runs WHERE school_id = $1 ORDER BY created_at DESC LIMIT 5`, [sid]),
     ]);
 
-  const school = await db.queryOne<{ school_name: string; whatsapp_provider: string; scheduler_enabled: boolean }>(
-    'SELECT school_name, whatsapp_provider, scheduler_enabled FROM school_settings WHERE id = 1'
+  const school = await db.queryOne<{ school_name: string; whatsapp_provider: string; scheduler_enabled: boolean; slug: string }>(
+    `SELECT ss.school_name, ss.whatsapp_provider, ss.scheduler_enabled, s.slug
+     FROM school_settings ss JOIN schools s ON s.id = ss.school_id WHERE ss.school_id = $1`,
+    [sid]
   );
 
   res.json({

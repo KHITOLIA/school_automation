@@ -1,23 +1,26 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
-async function dispatchExamReminder(examId: number): Promise<number> {
+async function dispatchExamReminder(schoolId: number, examId: number): Promise<number> {
   const exam = await db.queryOne<any>(
     `SELECT e.*, c.name AS class_name, c.section AS class_section
-     FROM exams e JOIN classes c ON c.id = e.class_id WHERE e.id = $1`,
-    [examId]
+     FROM exams e JOIN classes c ON c.id = e.class_id WHERE e.id = $1 AND e.school_id = $2`,
+    [examId, schoolId]
   );
   if (!exam) return 0;
 
-  const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+  const settings = await db.queryOne<{ school_name: string }>(
+    'SELECT school_name FROM school_settings WHERE school_id = $1',
+    [schoolId]
+  );
   const students = await db.query<{ id: number; full_name: string; parent_name: string; parent_whatsapp: string }>(
-    `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE class_id = $1 AND status = 'active'`,
-    [exam.class_id]
+    `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND class_id = $2 AND status = 'active'`,
+    [schoolId, exam.class_id]
   );
 
   let sentCount = 0;
@@ -35,6 +38,7 @@ async function dispatchExamReminder(examId: number): Promise<number> {
     ].join('\n');
 
     await sendWhatsAppMessage({
+      schoolId,
       phone: s.parent_whatsapp,
       contactName: s.parent_name,
       category: 'exam_reminder',
@@ -46,18 +50,21 @@ async function dispatchExamReminder(examId: number): Promise<number> {
   return sentCount;
 }
 
-async function dispatchMaterialWhatsApp(materialId: number): Promise<number> {
+async function dispatchMaterialWhatsApp(schoolId: number, materialId: number): Promise<number> {
   const m = await db.queryOne<any>(
     `SELECT m.*, c.name AS class_name, c.section AS class_section
-     FROM study_materials m JOIN classes c ON c.id = m.class_id WHERE m.id = $1`,
-    [materialId]
+     FROM study_materials m JOIN classes c ON c.id = m.class_id WHERE m.id = $1 AND m.school_id = $2`,
+    [materialId, schoolId]
   );
   if (!m) return 0;
 
-  const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+  const settings = await db.queryOne<{ school_name: string }>(
+    'SELECT school_name FROM school_settings WHERE school_id = $1',
+    [schoolId]
+  );
   const students = await db.query<{ id: number; full_name: string; parent_name: string; parent_whatsapp: string }>(
-    `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE class_id = $1 AND status = 'active'`,
-    [m.class_id]
+    `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND class_id = $2 AND status = 'active'`,
+    [schoolId, m.class_id]
   );
 
   const typeLabel: Record<string, string> = {
@@ -85,6 +92,7 @@ async function dispatchMaterialWhatsApp(materialId: number): Promise<number> {
       .join('\n');
 
     await sendWhatsAppMessage({
+      schoolId,
       phone: s.parent_whatsapp,
       contactName: s.parent_name,
       category: 'worksheet',
@@ -96,20 +104,26 @@ async function dispatchMaterialWhatsApp(materialId: number): Promise<number> {
     sentCount++;
   }
 
-  await db.query('UPDATE study_materials SET shared_count = shared_count + $1 WHERE id = $2', [sentCount, m.id]);
+  await db.query('UPDATE study_materials SET shared_count = shared_count + $1 WHERE id = $2 AND school_id = $3', [
+    sentCount,
+    m.id,
+    schoolId,
+  ]);
   return sentCount;
 }
 
-router.get('/exams', requireAuth, async (_req, res) => {
+router.get('/exams', requireAuth, requireSchoolContext, async (req, res) => {
   const result = await db.query(
     `SELECT e.*, c.name AS class_name, c.section AS class_section
      FROM exams e JOIN classes c ON c.id = e.class_id
-     ORDER BY e.exam_date ASC, e.id DESC`
+     WHERE e.school_id = $1
+     ORDER BY e.exam_date ASC, e.id DESC`,
+    [req.schoolId!]
   );
   res.json({ exams: result.rows });
 });
 
-router.post('/exams', requireAuth, requireRole('teacher'), async (req, res) => {
+router.post('/exams', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
   try {
     const schema = z.object({
       examName: z.string().min(2),
@@ -130,15 +144,32 @@ router.post('/exams', requireAuth, requireRole('teacher'), async (req, res) => {
     }
 
     const d = parsed.data;
+    const cls = await db.queryOne('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [d.classId, req.schoolId!]);
+    if (!cls) {
+      res.status(404).json({ error: 'Class not found for this school' });
+      return;
+    }
+
     const created = await db.queryOne<any>(
-      `INSERT INTO exams (exam_name, class_id, subject, exam_date, start_time, room, max_marks, passing_marks, syllabus)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [d.examName.trim(), d.classId, d.subject.trim(), d.examDate, d.startTime, d.room || null, d.maxMarks, d.passingMarks, d.syllabus.trim()]
+      `INSERT INTO exams (school_id, exam_name, class_id, subject, exam_date, start_time, room, max_marks, passing_marks, syllabus)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [
+        req.schoolId!,
+        d.examName.trim(),
+        d.classId,
+        d.subject.trim(),
+        d.examDate,
+        d.startTime,
+        d.room || null,
+        d.maxMarks,
+        d.passingMarks,
+        d.syllabus.trim(),
+      ]
     );
 
     let sentCount = 0;
     if (d.sendNow) {
-      sentCount = await dispatchExamReminder(created.id);
+      sentCount = await dispatchExamReminder(req.schoolId!, created.id);
     }
 
     res.status(201).json({ exam: created, sentCount });
@@ -147,27 +178,28 @@ router.post('/exams', requireAuth, requireRole('teacher'), async (req, res) => {
   }
 });
 
-router.post('/exams/:id/remind', requireAuth, requireRole('teacher'), async (req, res) => {
-  const sentCount = await dispatchExamReminder(Number(req.params.id));
+router.post('/exams/:id/remind', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const sentCount = await dispatchExamReminder(req.schoolId!, Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/exams/:id', requireAuth, requireRole('teacher'), async (req, res) => {
-  await db.query('DELETE FROM exams WHERE id = $1', [Number(req.params.id)]);
+router.delete('/exams/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  await db.query('DELETE FROM exams WHERE id = $1 AND school_id = $2', [Number(req.params.id), req.schoolId!]);
   res.json({ ok: true });
 });
 
-// Exam Sheets & Worksheets
-router.get('/materials', requireAuth, async (_req, res) => {
+router.get('/materials', requireAuth, requireSchoolContext, async (req, res) => {
   const result = await db.query(
     `SELECT m.*, c.name AS class_name, c.section AS class_section
      FROM study_materials m JOIN classes c ON c.id = m.class_id
-     ORDER BY m.created_at DESC, m.id DESC`
+     WHERE m.school_id = $1
+     ORDER BY m.created_at DESC, m.id DESC`,
+    [req.schoolId!]
   );
   res.json({ materials: result.rows });
 });
 
-router.post('/materials', requireAuth, requireRole('teacher'), async (req, res) => {
+router.post('/materials', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
   try {
     const schema = z.object({
       classId: z.number().int().positive(),
@@ -187,10 +219,17 @@ router.post('/materials', requireAuth, requireRole('teacher'), async (req, res) 
     }
 
     const d = parsed.data;
+    const cls = await db.queryOne('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [d.classId, req.schoolId!]);
+    if (!cls) {
+      res.status(404).json({ error: 'Class not found for this school' });
+      return;
+    }
+
     const created = await db.queryOne<any>(
-      `INSERT INTO study_materials (class_id, subject, material_type, title, description, file_id, file_name, teacher_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      `INSERT INTO study_materials (school_id, class_id, subject, material_type, title, description, file_id, file_name, teacher_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
       [
+        req.schoolId!,
         d.classId,
         d.subject.trim(),
         d.materialType,
@@ -204,7 +243,7 @@ router.post('/materials', requireAuth, requireRole('teacher'), async (req, res) 
 
     let sentCount = 0;
     if (d.autoShare !== false) {
-      sentCount = await dispatchMaterialWhatsApp(created.id);
+      sentCount = await dispatchMaterialWhatsApp(req.schoolId!, created.id);
       created.shared_count = sentCount;
     }
 
@@ -214,13 +253,16 @@ router.post('/materials', requireAuth, requireRole('teacher'), async (req, res) 
   }
 });
 
-router.post('/materials/:id/share', requireAuth, requireRole('teacher'), async (req, res) => {
-  const sentCount = await dispatchMaterialWhatsApp(Number(req.params.id));
+router.post('/materials/:id/share', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const sentCount = await dispatchMaterialWhatsApp(req.schoolId!, Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/materials/:id', requireAuth, requireRole('teacher'), async (req, res) => {
-  await db.query('DELETE FROM study_materials WHERE id = $1', [Number(req.params.id)]);
+router.delete('/materials/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  await db.query('DELETE FROM study_materials WHERE id = $1 AND school_id = $2', [
+    Number(req.params.id),
+    req.schoolId!,
+  ]);
   res.json({ ok: true });
 });
 

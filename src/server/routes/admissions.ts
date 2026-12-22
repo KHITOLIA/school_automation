@@ -1,18 +1,18 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, normalizePhone, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
-router.get('/admissions', requireAuth, requireRole('admission'), async (req, res) => {
+router.get('/admissions', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : '';
-  const params: unknown[] = [];
-  let where = '';
+  const params: unknown[] = [req.schoolId!];
+  let where = 'WHERE school_id = $1';
   if (status && status !== 'all') {
     params.push(status);
-    where = 'WHERE status = $1';
+    where += ` AND status = $${params.length}`;
   }
   const result = await db.query(
     `SELECT * FROM admission_inquiries ${where} ORDER BY updated_at DESC, id DESC`,
@@ -21,7 +21,7 @@ router.get('/admissions', requireAuth, requireRole('admission'), async (req, res
   res.json({ inquiries: result.rows });
 });
 
-router.post('/admissions', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/admissions', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   try {
     const b = req.body;
     const phone = normalizePhone(String(b.parentWhatsapp || ''));
@@ -35,11 +35,12 @@ router.post('/admissions', requireAuth, requireRole('admission'), async (req, re
 
     const inquiry = await db.queryOne<{ id: number; inquiry_token: string }>(
       `INSERT INTO admission_inquiries (
-        inquiry_token, parent_name, parent_whatsapp, parent_email, student_name,
+        school_id, inquiry_token, parent_name, parent_whatsapp, parent_email, student_name,
         applying_class, transport_needed, locality, source, inquiry_topic, status, preferred_visit_date, notes
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       RETURNING *`,
       [
+        req.schoolId!,
         token,
         b.parentName || null,
         phone,
@@ -57,9 +58,13 @@ router.post('/admissions', requireAuth, requireRole('admission'), async (req, re
     );
 
     if (sendForm) {
-      const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+      const settings = await db.queryOne<{ school_name: string }>(
+        'SELECT school_name FROM school_settings WHERE school_id = $1',
+        [req.schoolId!]
+      );
       const formUrl = `${getPublicBaseUrl()}/apply/${token}`;
       await sendWhatsAppMessage({
+        schoolId: req.schoolId!,
         phone,
         contactName: b.parentName || null,
         category: 'admission_bot',
@@ -73,7 +78,7 @@ router.post('/admissions', requireAuth, requireRole('admission'), async (req, re
   }
 });
 
-router.patch('/admissions/:id', requireAuth, requireRole('admission'), async (req, res) => {
+router.patch('/admissions/:id', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   const id = Number(req.params.id);
   const b = req.body;
   const updated = await db.queryOne(
@@ -82,25 +87,32 @@ router.patch('/admissions/:id', requireAuth, requireRole('admission'), async (re
       notes = COALESCE($2, notes),
       preferred_visit_date = COALESCE($3, preferred_visit_date),
       updated_at = NOW()
-     WHERE id = $4
+     WHERE id = $4 AND school_id = $5
      RETURNING *`,
-    [b.status ?? null, b.notes ?? null, b.preferredVisitDate ?? null, id]
+    [b.status ?? null, b.notes ?? null, b.preferredVisitDate ?? null, id, req.schoolId!]
   );
   res.json({ inquiry: updated });
 });
 
-router.post('/admissions/:id/send-form', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/admissions/:id/send-form', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   const id = Number(req.params.id);
-  const inquiry = await db.queryOne<any>('SELECT * FROM admission_inquiries WHERE id = $1', [id]);
+  const inquiry = await db.queryOne<any>('SELECT * FROM admission_inquiries WHERE id = $1 AND school_id = $2', [
+    id,
+    req.schoolId!,
+  ]);
   if (!inquiry) {
     res.status(404).json({ error: 'Inquiry not found' });
     return;
   }
 
-  const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+  const settings = await db.queryOne<{ school_name: string }>(
+    'SELECT school_name FROM school_settings WHERE school_id = $1',
+    [req.schoolId!]
+  );
   const formUrl = `${getPublicBaseUrl()}/apply/${inquiry.inquiry_token}`;
 
   const msg = await sendWhatsAppMessage({
+    schoolId: req.schoolId!,
     phone: inquiry.parent_whatsapp,
     contactName: inquiry.parent_name,
     category: 'admission_bot',
@@ -108,18 +120,22 @@ router.post('/admissions/:id/send-form', requireAuth, requireRole('admission'), 
   });
 
   const updated = await db.queryOne(
-    `UPDATE admission_inquiries SET status = 'form_sent', updated_at = NOW() WHERE id = $1 RETURNING *`,
-    [id]
+    `UPDATE admission_inquiries SET status = 'form_sent', updated_at = NOW() WHERE id = $1 AND school_id = $2 RETURNING *`,
+    [id, req.schoolId!]
   );
 
   res.json({ inquiry: updated, message: msg, formUrl });
 });
 
-router.post('/admissions/:id/convert-to-student', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/admissions/:id/convert-to-student', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    const schoolId = req.schoolId!;
     const classId = Number(req.body.classId);
-    const inquiry = await db.queryOne<any>('SELECT * FROM admission_inquiries WHERE id = $1', [id]);
+    const inquiry = await db.queryOne<any>('SELECT * FROM admission_inquiries WHERE id = $1 AND school_id = $2', [
+      id,
+      schoolId,
+    ]);
     if (!inquiry) {
       res.status(404).json({ error: 'Inquiry not found' });
       return;
@@ -128,25 +144,37 @@ router.post('/admissions/:id/convert-to-student', requireAuth, requireRole('admi
     let targetClassId = classId;
     if (!targetClassId) {
       const matched = await db.queryOne<{ id: number }>(
-        'SELECT id FROM classes WHERE LOWER(name) = LOWER($1) LIMIT 1',
-        [inquiry.applying_class || 'Class 1']
+        'SELECT id FROM classes WHERE school_id = $1 AND LOWER(name) = LOWER($2) LIMIT 1',
+        [schoolId, inquiry.applying_class || 'Class 1']
       );
       if (matched) {
         targetClassId = matched.id;
       } else {
-        const firstClass = await db.queryOne<{ id: number }>('SELECT id FROM classes ORDER BY display_order ASC LIMIT 1');
-        targetClassId = firstClass!.id;
+        const firstClass = await db.queryOne<{ id: number }>(
+          'SELECT id FROM classes WHERE school_id = $1 ORDER BY display_order ASC LIMIT 1',
+          [schoolId]
+        );
+        if (!firstClass) {
+          const createdCls = await db.queryOne<{ id: number }>(
+            'INSERT INTO classes (school_id, name, section) VALUES ($1, $2, $3) RETURNING id',
+            [schoolId, inquiry.applying_class || 'Class 1', 'A']
+          );
+          targetClassId = createdCls!.id;
+        } else {
+          targetClassId = firstClass.id;
+        }
       }
     }
 
-    const admNo = `DHPS-${new Date().getFullYear().toString().slice(-2)}${String(Math.floor(1000 + Math.random() * 9000))}`;
+    const admNo = `ADM-${new Date().getFullYear().toString().slice(-2)}${String(Math.floor(1000 + Math.random() * 9000))}`;
     const student = await db.queryOne<any>(
       `INSERT INTO students (
-        admission_no, roll_no, full_name, class_id, parent_name, parent_whatsapp,
+        school_id, admission_no, roll_no, full_name, class_id, parent_name, parent_whatsapp,
         parent_email, transport_opted, transport_route, monthly_fee_amount
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *`,
       [
+        schoolId,
         admNo,
         'NEW',
         inquiry.student_name || 'New Student',
@@ -165,12 +193,16 @@ router.post('/admissions/:id/convert-to-student', requireAuth, requireRole('admi
     }
 
     const updatedInquiry = await db.queryOne(
-      `UPDATE admission_inquiries SET status = 'admitted', updated_at = NOW() WHERE id = $1 RETURNING *`,
-      [id]
+      `UPDATE admission_inquiries SET status = 'admitted', updated_at = NOW() WHERE id = $1 AND school_id = $2 RETURNING *`,
+      [id, schoolId]
     );
 
-    const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+    const settings = await db.queryOne<{ school_name: string }>(
+      'SELECT school_name FROM school_settings WHERE school_id = $1',
+      [schoolId]
+    );
     await sendWhatsAppMessage({
+      schoolId,
       phone: inquiry.parent_whatsapp,
       contactName: inquiry.parent_name,
       category: 'admission_bot',
@@ -184,15 +216,40 @@ router.post('/admissions/:id/convert-to-student', requireAuth, requireRole('admi
   }
 });
 
-// Public Online Admission Form APIs (accessed from WhatsApp link!)
+// Public Online Admission Form APIs (handles both /apply/:token and /s/:slug/apply)
 router.get('/public/apply/:token?', async (req, res) => {
   const token = req.params.token;
-  const school = await db.queryOne(
-    'SELECT school_name, tagline, address, phone, email, academic_session, fee_structure_json, transport_routes_json, admission_process_json FROM school_settings WHERE id = 1'
-  );
+  const slug = typeof req.query.slug === 'string' ? req.query.slug.trim().toLowerCase() : '';
+
   const inquiry = token
-    ? await db.queryOne('SELECT id, inquiry_token, parent_name, parent_whatsapp, parent_email, student_name, applying_class, transport_needed, locality, status, form_data_json FROM admission_inquiries WHERE inquiry_token = $1', [token])
+    ? await db.queryOne<any>(
+        `SELECT id, school_id, inquiry_token, parent_name, parent_whatsapp, parent_email, student_name,
+                applying_class, transport_needed, locality, status, form_data_json
+         FROM admission_inquiries WHERE inquiry_token = $1`,
+        [token]
+      )
     : null;
+
+  let school: any = null;
+  if (inquiry) {
+    school = await db.queryOne(
+      `SELECT school_name, tagline, address, phone, email, academic_session, fee_structure_json, transport_routes_json, admission_process_json
+       FROM school_settings WHERE school_id = $1`,
+      [inquiry.school_id]
+    );
+  } else if (slug) {
+    school = await db.queryOne(
+      `SELECT ss.school_name, ss.tagline, ss.address, ss.phone, ss.email, ss.academic_session,
+              ss.fee_structure_json, ss.transport_routes_json, ss.admission_process_json
+       FROM school_settings ss JOIN schools s ON s.id = ss.school_id WHERE s.slug = $1`,
+      [slug]
+    );
+  } else {
+    school = await db.queryOne(
+      `SELECT school_name, tagline, address, phone, email, academic_session, fee_structure_json, transport_routes_json, admission_process_json
+       FROM school_settings ORDER BY school_id ASC LIMIT 1`
+    );
+  }
 
   res.json({ school, inquiry });
 });
@@ -208,8 +265,32 @@ router.post('/public/apply/:token?', async (req, res) => {
 
     const token = req.params.token;
     const existing = token
-      ? await db.queryOne<{ id: number; inquiry_token: string }>('SELECT id, inquiry_token FROM admission_inquiries WHERE inquiry_token = $1', [token])
+      ? await db.queryOne<{ id: number; school_id: number; inquiry_token: string }>(
+          'SELECT id, school_id, inquiry_token FROM admission_inquiries WHERE inquiry_token = $1',
+          [token]
+        )
       : null;
+
+    let schoolId: number;
+    if (existing) {
+      schoolId = existing.school_id;
+    } else if (b.schoolSlug) {
+      const s = await db.queryOne<{ id: number }>('SELECT id FROM schools WHERE slug = $1 AND is_active = TRUE', [
+        String(b.schoolSlug).toLowerCase(),
+      ]);
+      if (!s) {
+        res.status(404).json({ error: 'School not found or inactive.' });
+        return;
+      }
+      schoolId = s.id;
+    } else {
+      const s = await db.queryOne<{ id: number }>('SELECT id FROM schools WHERE is_active = TRUE ORDER BY id ASC LIMIT 1');
+      if (!s) {
+        res.status(404).json({ error: 'No active school found.' });
+        return;
+      }
+      schoolId = s.id;
+    }
 
     let inquiry: any;
     if (existing) {
@@ -246,12 +327,13 @@ router.post('/public/apply/:token?', async (req, res) => {
       const newToken = `adm_${crypto.randomBytes(5).toString('hex')}`;
       inquiry = await db.queryOne(
         `INSERT INTO admission_inquiries (
-          inquiry_token, parent_name, parent_whatsapp, parent_email, student_name,
+          school_id, inquiry_token, parent_name, parent_whatsapp, parent_email, student_name,
           applying_class, transport_needed, locality, source, inquiry_topic,
           preferred_visit_date, form_data_json, status, dept_notified
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'web_form','Online Admission Form',$9,$10::jsonb,'form_submitted',TRUE)
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'web_form','Online Admission Form',$10,$11::jsonb,'form_submitted',TRUE)
         RETURNING *`,
         [
+          schoolId,
           newToken,
           b.parentName,
           phone,
@@ -270,19 +352,21 @@ router.post('/public/apply/:token?', async (req, res) => {
       school_name: string;
       admission_officer_phone: string | null;
       admission_officer_name: string | null;
-    }>('SELECT school_name, admission_officer_phone, admission_officer_name FROM school_settings WHERE id = 1');
+    }>('SELECT school_name, admission_officer_phone, admission_officer_name FROM school_settings WHERE school_id = $1', [
+      schoolId,
+    ]);
 
-    // Send WhatsApp receipt to parent
     await sendWhatsAppMessage({
+      schoolId,
       phone,
       contactName: b.parentName,
       category: 'admission_bot',
       body: `✅ *Admission Form Received (#ADM-${inquiry.id})*\n\nThank you, *${b.parentName}*! We have received the application for *${b.studentName}* (*${b.applyingClass}*) at *${settings?.school_name || 'our school'}*.\n\nOur Admissions Counselor will contact you shortly for campus visit & verification.`,
     });
 
-    // Alert Admissions Department
     if (settings?.admission_officer_phone) {
       await sendWhatsAppMessage({
+        schoolId,
         phone: settings.admission_officer_phone,
         contactName: settings.admission_officer_name || 'Admissions Desk',
         category: 'admission_alert',

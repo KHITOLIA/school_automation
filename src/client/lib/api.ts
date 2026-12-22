@@ -1,13 +1,23 @@
 const TOKEN_KEY = 'edupulse_jwt_token';
 const USER_KEY = 'edupulse_user';
+const ACTIVE_SCHOOL_KEY = 'edupulse_active_school';
 
 export interface UserSession {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'teacher' | 'admission' | 'accounts';
+  role: 'super_admin' | 'admin' | 'teacher' | 'admission' | 'accounts';
+  schoolId: number | null;
+  schoolSlug?: string | null;
+  schoolName?: string | null;
   phone?: string;
   subjects?: string;
+}
+
+export interface ActiveSchoolContext {
+  id: number;
+  name: string;
+  slug: string;
 }
 
 export function getToken(): string | null {
@@ -24,21 +34,48 @@ export function getStoredUser(): UserSession | null {
   }
 }
 
+export function getActiveSchool(): ActiveSchoolContext | null {
+  const raw = localStorage.getItem(ACTIVE_SCHOOL_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ActiveSchoolContext;
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveSchool(school: ActiveSchoolContext | null): void {
+  if (school) {
+    localStorage.setItem(ACTIVE_SCHOOL_KEY, JSON.stringify(school));
+  } else {
+    localStorage.removeItem(ACTIVE_SCHOOL_KEY);
+  }
+}
+
 export function saveAuth(token: string, user: UserSession): void {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (user.role !== 'super_admin') {
+    localStorage.removeItem(ACTIVE_SCHOOL_KEY);
+  }
 }
 
 export function clearAuth(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(ACTIVE_SCHOOL_KEY);
 }
 
 async function request<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
+  const user = getStoredUser();
+  const activeSchool = getActiveSchool();
   const headers = new Headers(init.headers || {});
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (user?.role === 'super_admin' && activeSchool?.id) {
+    headers.set('X-School-Id', String(activeSchool.id));
   }
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');

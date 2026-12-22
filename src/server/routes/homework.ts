@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
 async function dispatchHomeworkWhatsApp(hw: {
   id: number;
+  school_id: number;
   class_id: number;
   subject: string;
   title: string;
@@ -17,13 +18,17 @@ async function dispatchHomeworkWhatsApp(hw: {
   attachment_name: string | null;
   teacher_name: string;
 }): Promise<number> {
-  const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
-  const cls = await db.queryOne<{ name: string; section: string }>('SELECT name, section FROM classes WHERE id = $1', [
-    hw.class_id,
-  ]);
+  const settings = await db.queryOne<{ school_name: string }>(
+    'SELECT school_name FROM school_settings WHERE school_id = $1',
+    [hw.school_id]
+  );
+  const cls = await db.queryOne<{ name: string; section: string }>(
+    'SELECT name, section FROM classes WHERE id = $1 AND school_id = $2',
+    [hw.class_id, hw.school_id]
+  );
   const students = await db.query<{ id: number; full_name: string; parent_name: string; parent_whatsapp: string }>(
-    `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE class_id = $1 AND status = 'active'`,
-    [hw.class_id]
+    `SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE school_id = $1 AND class_id = $2 AND status = 'active'`,
+    [hw.school_id, hw.class_id]
   );
 
   const mediaUrl = hw.attachment_file_id
@@ -48,6 +53,7 @@ async function dispatchHomeworkWhatsApp(hw: {
       .join('\n');
 
     await sendWhatsAppMessage({
+      schoolId: hw.school_id,
       phone: s.parent_whatsapp,
       contactName: s.parent_name,
       category: 'homework',
@@ -59,14 +65,18 @@ async function dispatchHomeworkWhatsApp(hw: {
     sentCount++;
   }
 
-  await db.query('UPDATE homework SET sent_count = sent_count + $1 WHERE id = $2', [sentCount, hw.id]);
+  await db.query('UPDATE homework SET sent_count = sent_count + $1 WHERE id = $2 AND school_id = $3', [
+    sentCount,
+    hw.id,
+    hw.school_id,
+  ]);
   return sentCount;
 }
 
-router.get('/homework', requireAuth, async (req, res) => {
+router.get('/homework', requireAuth, requireSchoolContext, async (req, res) => {
   const classId = req.query.classId ? Number(req.query.classId) : null;
-  const params: unknown[] = [];
-  const where = classId ? (params.push(classId), 'WHERE h.class_id = $1') : '';
+  const params: unknown[] = [req.schoolId!];
+  const where = classId ? (params.push(classId), 'WHERE h.school_id = $1 AND h.class_id = $2') : 'WHERE h.school_id = $1';
   const result = await db.query(
     `SELECT h.*, c.name AS class_name, c.section AS class_section
      FROM homework h
@@ -78,7 +88,7 @@ router.get('/homework', requireAuth, async (req, res) => {
   res.json({ homework: result.rows });
 });
 
-router.post('/homework', requireAuth, requireRole('teacher'), async (req, res) => {
+router.post('/homework', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
   try {
     const schema = z.object({
       classId: z.number().int().positive(),
@@ -98,13 +108,20 @@ router.post('/homework', requireAuth, requireRole('teacher'), async (req, res) =
     }
 
     const d = parsed.data;
+    const cls = await db.queryOne('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [d.classId, req.schoolId!]);
+    if (!cls) {
+      res.status(404).json({ error: 'Class not found for this school' });
+      return;
+    }
+
     const autoSend = d.autoSend !== false;
     const created = await db.queryOne<any>(
       `INSERT INTO homework (
-        class_id, subject, title, description, due_date, attachment_file_id, attachment_name, teacher_name, auto_sent
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        school_id, class_id, subject, title, description, due_date, attachment_file_id, attachment_name, teacher_name, auto_sent
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
       RETURNING *`,
       [
+        req.schoolId!,
         d.classId,
         d.subject.trim(),
         d.title.trim(),
@@ -129,8 +146,11 @@ router.post('/homework', requireAuth, requireRole('teacher'), async (req, res) =
   }
 });
 
-router.post('/homework/:id/resend', requireAuth, requireRole('teacher'), async (req, res) => {
-  const hw = await db.queryOne<any>('SELECT * FROM homework WHERE id = $1', [Number(req.params.id)]);
+router.post('/homework/:id/resend', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const hw = await db.queryOne<any>('SELECT * FROM homework WHERE id = $1 AND school_id = $2', [
+    Number(req.params.id),
+    req.schoolId!,
+  ]);
   if (!hw) {
     res.status(404).json({ error: 'Homework not found' });
     return;
@@ -139,8 +159,8 @@ router.post('/homework/:id/resend', requireAuth, requireRole('teacher'), async (
   res.json({ ok: true, sentCount });
 });
 
-router.delete('/homework/:id', requireAuth, requireRole('teacher'), async (req, res) => {
-  await db.query('DELETE FROM homework WHERE id = $1', [Number(req.params.id)]);
+router.delete('/homework/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  await db.query('DELETE FROM homework WHERE id = $1 AND school_id = $2', [Number(req.params.id), req.schoolId!]);
   res.json({ ok: true });
 });
 

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireSchoolContext } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -11,7 +11,7 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
-router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
+router.post('/upload', requireAuth, requireSchoolContext, upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       res.status(400).json({ error: 'No file uploaded' });
@@ -20,9 +20,9 @@ router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
     const id = `file_${crypto.randomBytes(8).toString('hex')}`;
     const category = String(req.body.category || 'general');
     await db.query(
-      `INSERT INTO uploaded_files (id, original_name, mime_type, size_bytes, category, content)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, req.file.originalname, req.file.mimetype, req.file.size, category, req.file.buffer]
+      `INSERT INTO uploaded_files (id, school_id, original_name, mime_type, size_bytes, category, content)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, req.schoolId!, req.file.originalname, req.file.mimetype, req.file.size, category, req.file.buffer]
     );
 
     const safeName = encodeURIComponent(req.file.originalname);

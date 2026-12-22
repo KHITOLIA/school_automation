@@ -1,8 +1,10 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { getToken } from './lib/api';
+import { getActiveSchool, getStoredUser, getToken } from './lib/api';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
+import { SuperAdminPage } from './pages/SuperAdminPage';
+import { OnboardSchoolPage } from './pages/OnboardSchoolPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { WhatsAppInboxPage } from './pages/WhatsAppInboxPage';
 import { AdmissionsPage } from './pages/AdmissionsPage';
@@ -24,13 +26,25 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+const SchoolHomeRoute: React.FC = () => {
+  const user = getStoredUser();
+  const activeSchool = getActiveSchool();
+  if (user?.role === 'super_admin' && !activeSchool?.id) {
+    return <Navigate to="/super-admin" replace />;
+  }
+  return <DashboardPage />;
+};
+
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/s/:slug/login" element={<LoginPage />} />
+        <Route path="/onboard/:token" element={<OnboardSchoolPage />} />
         <Route path="/apply" element={<PublicAdmissionForm />} />
         <Route path="/apply/:token" element={<PublicAdmissionForm />} />
+        <Route path="/s/:slug/apply" element={<PublicAdmissionForm />} />
         <Route path="/report-card/:token" element={<PublicReportCard />} />
 
         <Route
@@ -41,7 +55,8 @@ export const App: React.FC = () => {
             </ProtectedRoute>
           }
         >
-          <Route index element={<DashboardPage />} />
+          <Route index element={<SchoolHomeRoute />} />
+          <Route path="super-admin" element={<SuperAdminPage />} />
           <Route path="whatsapp" element={<WhatsAppInboxPage />} />
           <Route path="admissions" element={<AdmissionsPage />} />
           <Route path="students" element={<StudentsPage />} />

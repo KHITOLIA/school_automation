@@ -2,10 +2,23 @@ import { db } from './client.js';
 
 export async function runMigrations(): Promise<void> {
   await db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
+    CREATE TABLE IF NOT EXISTS schools (
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
+      slug TEXT UNIQUE NOT NULL,
+      setup_token TEXT UNIQUE NOT NULL,
+      setup_completed BOOLEAN NOT NULL DEFAULT FALSE,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      plan TEXT NOT NULL DEFAULT 'standard',
+      notes TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'teacher',
       phone TEXT,
@@ -14,8 +27,11 @@ export async function runMigrations(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_super_admin_email ON users (LOWER(email)) WHERE school_id IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_school_user_email ON users (school_id, LOWER(email)) WHERE school_id IS NOT NULL;
+
     CREATE TABLE IF NOT EXISTS school_settings (
-      id INTEGER PRIMARY KEY DEFAULT 1,
+      school_id INTEGER PRIMARY KEY REFERENCES schools(id) ON DELETE CASCADE,
       school_name TEXT NOT NULL,
       tagline TEXT NOT NULL,
       address TEXT NOT NULL,
@@ -27,10 +43,10 @@ export async function runMigrations(): Promise<void> {
       admission_officer_name TEXT,
       admission_officer_phone TEXT,
       school_timings TEXT NOT NULL,
-      fee_structure_json JSONB NOT NULL,
-      transport_routes_json JSONB NOT NULL,
-      facilities_json JSONB NOT NULL,
-      admission_process_json JSONB NOT NULL,
+      fee_structure_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      transport_routes_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      facilities_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      admission_process_json JSONB NOT NULL DEFAULT '{}'::jsonb,
       upi_id TEXT,
       whatsapp_provider TEXT NOT NULL DEFAULT 'simulator',
       whatsapp_verify_token TEXT NOT NULL DEFAULT 'edupulse-verify-2026',
@@ -52,17 +68,19 @@ export async function runMigrations(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS classes (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       section TEXT NOT NULL DEFAULT 'A',
       class_teacher_name TEXT,
       academic_year TEXT NOT NULL DEFAULT '2026-27',
       display_order INTEGER NOT NULL DEFAULT 0,
-      UNIQUE (name, section)
+      UNIQUE (school_id, name, section)
     );
 
     CREATE TABLE IF NOT EXISTS students (
       id SERIAL PRIMARY KEY,
-      admission_no TEXT UNIQUE NOT NULL,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      admission_no TEXT NOT NULL,
       roll_no TEXT,
       full_name TEXT NOT NULL,
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
@@ -74,11 +92,13 @@ export async function runMigrations(): Promise<void> {
       transport_route TEXT,
       monthly_fee_amount INTEGER NOT NULL DEFAULT 4500,
       status TEXT NOT NULL DEFAULT 'active',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (school_id, admission_no)
     );
 
     CREATE TABLE IF NOT EXISTS uploaded_files (
       id TEXT PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       original_name TEXT NOT NULL,
       mime_type TEXT NOT NULL,
       size_bytes INTEGER NOT NULL,
@@ -89,6 +109,7 @@ export async function runMigrations(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS admission_inquiries (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       inquiry_token TEXT UNIQUE NOT NULL,
       parent_name TEXT,
       parent_whatsapp TEXT NOT NULL,
@@ -109,16 +130,19 @@ export async function runMigrations(): Promise<void> {
     );
 
     CREATE TABLE IF NOT EXISTS whatsapp_sessions (
-      phone TEXT PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      phone TEXT NOT NULL,
       step TEXT NOT NULL DEFAULT 'idle',
       draft_json JSONB NOT NULL DEFAULT '{}'::jsonb,
       last_inquiry_id INTEGER REFERENCES admission_inquiries(id) ON DELETE SET NULL,
       bot_paused BOOLEAN NOT NULL DEFAULT FALSE,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (school_id, phone)
     );
 
     CREATE TABLE IF NOT EXISTS homework (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
       subject TEXT NOT NULL,
       title TEXT NOT NULL,
@@ -134,6 +158,7 @@ export async function runMigrations(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS exams (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       exam_name TEXT NOT NULL,
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
       subject TEXT NOT NULL,
@@ -149,6 +174,7 @@ export async function runMigrations(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS study_materials (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
       subject TEXT NOT NULL,
       material_type TEXT NOT NULL DEFAULT 'worksheet',
@@ -163,6 +189,7 @@ export async function runMigrations(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS notices_diary (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       category TEXT NOT NULL,
       title TEXT NOT NULL,
       content TEXT NOT NULL,
@@ -181,6 +208,7 @@ export async function runMigrations(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS exam_results (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       result_token TEXT UNIQUE NOT NULL,
       exam_cycle TEXT NOT NULL,
       student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -197,12 +225,13 @@ export async function runMigrations(): Promise<void> {
       whatsapp_sent BOOLEAN NOT NULL DEFAULT FALSE,
       sent_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (exam_cycle, student_id)
+      UNIQUE (school_id, exam_cycle, student_id)
     );
 
     CREATE TABLE IF NOT EXISTS fee_invoices (
       id SERIAL PRIMARY KEY,
-      invoice_no TEXT UNIQUE NOT NULL,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      invoice_no TEXT NOT NULL,
       student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
       fee_title TEXT NOT NULL,
       amount_due INTEGER NOT NULL,
@@ -214,11 +243,13 @@ export async function runMigrations(): Promise<void> {
       paid_at TIMESTAMPTZ,
       last_reminded_at TIMESTAMPTZ,
       reminder_count INTEGER NOT NULL DEFAULT 0,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (school_id, invoice_no)
     );
 
     CREATE TABLE IF NOT EXISTS whatsapp_messages (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       phone TEXT NOT NULL,
       contact_name TEXT,
       direction TEXT NOT NULL,
@@ -236,6 +267,7 @@ export async function runMigrations(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS automation_runs (
       id SERIAL PRIMARY KEY,
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
       job_type TEXT NOT NULL,
       summary TEXT NOT NULL,
       messages_dispatched INTEGER NOT NULL DEFAULT 0,
@@ -243,14 +275,11 @@ export async function runMigrations(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
-    CREATE INDEX IF NOT EXISTS idx_students_class ON students(class_id);
-    CREATE INDEX IF NOT EXISTS idx_students_whatsapp ON students(parent_whatsapp);
-    CREATE INDEX IF NOT EXISTS idx_messages_phone ON whatsapp_messages(phone);
-    CREATE INDEX IF NOT EXISTS idx_messages_created ON whatsapp_messages(created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_invoices_status ON fee_invoices(status, due_date);
-    CREATE INDEX IF NOT EXISTS idx_exams_date ON exams(exam_date);
-
-    ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_name TEXT;
-    ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_lang TEXT NOT NULL DEFAULT 'en';
+    CREATE INDEX IF NOT EXISTS idx_students_school_class ON students(school_id, class_id);
+    CREATE INDEX IF NOT EXISTS idx_students_school_wa ON students(school_id, parent_whatsapp);
+    CREATE INDEX IF NOT EXISTS idx_messages_school_phone ON whatsapp_messages(school_id, phone);
+    CREATE INDEX IF NOT EXISTS idx_messages_school_created ON whatsapp_messages(school_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_invoices_school_status ON fee_invoices(school_id, status, due_date);
+    CREATE INDEX IF NOT EXISTS idx_exams_school_date ON exams(school_id, exam_date);
   `);
 }

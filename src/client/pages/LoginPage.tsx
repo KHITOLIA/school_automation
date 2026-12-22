@@ -1,60 +1,56 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import {
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  FileText,
-  GraduationCap,
-  MessageSquareText,
-  Sparkles,
-  UserCheck,
-} from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, GraduationCap, MessageSquareText, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, saveAuth } from '../lib/api';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const { slug } = useParams();
   const [checking, setChecking] = useState(true);
-  const [needsSetup, setNeedsSetup] = useState(false);
+  const [needsSuperAdminSetup, setNeedsSuperAdminSetup] = useState(false);
+  const [schoolInfo, setSchoolInfo] = useState<{ name: string; slug: string } | null>(null);
 
-  // Sign-in state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [schoolSlug, setSchoolSlug] = useState(slug || '');
 
-  // Fresh onboarding state
-  const [setup, setSetup] = useState({
-    adminName: '',
-    adminEmail: '',
-    adminPassword: '',
-    adminPhone: '',
-    schoolName: '',
-    tagline: '',
-    address: '',
-    phone: '',
-    academicSession: '2026-27',
-    schoolTimings: '8:00 AM – 2:00 PM',
-    upiId: '',
-  });
-
+  const [superSetup, setSuperSetup] = useState({ name: '', email: '', password: '', phone: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    api
-      .get<{ needsSetup: boolean }>('/api/auth/setup-status')
-      .then((res) => setNeedsSetup(Boolean(res.needsSetup)))
-      .catch(() => setNeedsSetup(false))
-      .finally(() => setChecking(false));
-  }, []);
+    const load = async () => {
+      try {
+        const res = await api.get<{ needsSuperAdminSetup: boolean }>('/api/auth/setup-status');
+        setNeedsSuperAdminSetup(Boolean(res.needsSuperAdminSetup));
+        if (slug) {
+          setSchoolSlug(slug);
+          const sRes = await api.get(`/api/auth/school-info/${slug}`).catch(() => null);
+          if (sRes?.school) setSchoolInfo(sRes.school);
+        }
+      } finally {
+        setChecking(false);
+      }
+    };
+    load();
+  }, [slug]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const res = await api.post('/api/auth/login', { email, password });
+      const res = await api.post('/api/auth/login', {
+        email,
+        password,
+        schoolSlug: schoolSlug.trim() || undefined,
+      });
       saveAuth(res.token, res.user);
-      navigate('/');
+      if (res.user.role === 'super_admin') {
+        navigate('/super-admin');
+      } else {
+        navigate('/');
+      }
     } catch (err: any) {
       setError(err?.message || 'Sign in failed');
     } finally {
@@ -62,16 +58,16 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleSetup = async (e: React.FormEvent) => {
+  const handleSuperAdminSetup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const res = await api.post('/api/auth/setup', setup);
+      const res = await api.post('/api/auth/super-admin-setup', superSetup);
       saveAuth(res.token, res.user);
-      navigate('/');
+      navigate('/super-admin');
     } catch (err: any) {
-      setError(err?.message || 'Setup failed');
+      setError(err?.message || 'Super Admin setup failed');
     } finally {
       setLoading(false);
     }
@@ -79,12 +75,11 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F7F8F5] flex flex-col lg:flex-row">
-      {/* Left Brand Panel */}
       <div className="lg:w-5/12 bg-slate-950 text-white p-8 lg:p-12 flex flex-col justify-between">
         <div>
           <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
             <MessageSquareText className="w-4 h-4" />
-            School WhatsApp Automation Suite
+            Multi-Tenant School WhatsApp SaaS
           </div>
 
           <div className="mt-7 flex items-center gap-3">
@@ -93,26 +88,27 @@ export const LoginPage: React.FC = () => {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight">EduPulse AI</h1>
-              <p className="text-xs text-slate-400">White-Label School Communication Platform</p>
+              <p className="text-xs text-slate-400">
+                {schoolInfo ? `${schoolInfo.name} Portal` : 'Agency Super Admin & School Workspaces'}
+              </p>
             </div>
           </div>
 
           <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-white">
-            {needsSetup
-              ? 'Launch your school automation workspace from scratch.'
-              : 'Automate every admission inquiry & parent update on WhatsApp.'}
+            {needsSuperAdminSetup
+              ? 'Create your Platform Super Admin account.'
+              : 'One SaaS platform to onboard & automate unlimited schools.'}
           </h2>
           <p className="mt-3 text-slate-300 text-xs lg:text-sm leading-relaxed">
-            One platform for Admission Inquiry Auto-Replies, Daily Homework, Exam Date & Syllabus Reminders, Worksheets, Diary/Notices, Subject-Wise Marks, and Fee Reminders.
+            Onboard unlimited private schools with isolated databases, dedicated setup links, and per-school Twilio/Meta WhatsApp numbers.
           </p>
 
           <div className="mt-7 space-y-2.5 text-xs">
             {[
-              { title: 'Admin / Principal', desc: 'Sets up school fees, bus routes, WhatsApp API & staff logins.' },
-              { title: 'Admission Desk', desc: 'Handles WhatsApp parent leads, admission forms & student onboarding.' },
-              { title: 'Teachers', desc: 'Publishes daily homework, worksheets, diary, notices & student marks.' },
-              { title: 'Accounts', desc: 'Generates fee invoices, records payments & sends auto-reminders.' },
-              { title: 'Parents (Zero Login)', desc: 'Everything reaches parents directly on WhatsApp + web links.' },
+              { title: 'Super Admin (You)', desc: 'Creates client schools, shares onboarding links, and monitors all workspaces.' },
+              { title: 'School Admin', desc: 'Configures school fees, bus routes, WhatsApp API & staff logins.' },
+              { title: 'Teachers / Admission / Accounts', desc: 'Role-scoped workspaces for homework, marks, leads & fee reminders.' },
+              { title: 'Parents (Zero Login)', desc: 'Receive everything directly on WhatsApp + web admission/report links.' },
             ].map((role) => (
               <div key={role.title} className="flex items-start gap-2.5 bg-slate-900/90 border border-slate-800 rounded-xl p-3">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
@@ -124,32 +120,19 @@ export const LoginPage: React.FC = () => {
             ))}
           </div>
         </div>
-
-        {!needsSetup && (
-          <div className="mt-8 pt-5 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
-            <Link
-              to="/apply"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-500 transition"
-            >
-              <FileText className="w-3.5 h-3.5 text-emerald-400" />
-              Public Parent Admission Form
-            </Link>
-          </div>
-        )}
       </div>
 
-      {/* Right Card */}
       <div className="lg:w-7/12 flex items-center justify-center p-6 lg:p-12">
         {checking ? (
-          <div className="text-sm text-slate-500">Checking workspace status...</div>
-        ) : needsSetup ? (
-          <div className="w-full max-w-xl bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
+          <div className="text-sm text-slate-500">Checking platform status...</div>
+        ) : needsSuperAdminSetup ? (
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
-              <Sparkles className="w-3.5 h-3.5" /> First-Time Fresh Setup
+              <Sparkles className="w-3.5 h-3.5" /> Initial Platform Setup
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mt-2">Create Your School & Admin Account</h3>
+            <h3 className="text-xl font-bold text-slate-900 mt-2">Create Super Admin Login</h3>
             <p className="text-xs text-slate-500 mt-1">
-              Database is completely clean with zero dummy records. Enter your Admin login and School details to begin.
+              You will use this account to add client schools and generate their setup links.
             </p>
 
             {error && (
@@ -158,109 +141,59 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleSetup} className="mt-5 space-y-5">
-              <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                  <UserCheck className="w-4 h-4 text-emerald-700" />
-                  1. Primary School Admin (Principal / Owner)
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <input
-                    required
-                    placeholder="Admin Full Name *"
-                    value={setup.adminName}
-                    onChange={(e) => setSetup({ ...setup, adminName: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="email"
-                    required
-                    placeholder="Admin Login Email *"
-                    value={setup.adminEmail}
-                    onChange={(e) => setSetup({ ...setup, adminEmail: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Password (min 6 chars) *"
-                    value={setup.adminPassword}
-                    onChange={(e) => setSetup({ ...setup, adminPassword: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Admission Alert WhatsApp (+91...)"
-                    value={setup.adminPhone}
-                    onChange={(e) => setSetup({ ...setup, adminPhone: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                  <Building2 className="w-4 h-4 text-emerald-700" />
-                  2. School Identity (Shown on WhatsApp & Report Cards)
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <input
-                    required
-                    placeholder="School Name *"
-                    value={setup.schoolName}
-                    onChange={(e) => setSetup({ ...setup, schoolName: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Board / Tagline (e.g. CBSE K-12)"
-                    value={setup.tagline}
-                    onChange={(e) => setSetup({ ...setup, tagline: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    required
-                    placeholder="School Helpline Phone *"
-                    value={setup.phone}
-                    onChange={(e) => setSetup({ ...setup, phone: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    required
-                    placeholder="School Address *"
-                    value={setup.address}
-                    onChange={(e) => setSetup({ ...setup, address: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Academic Session (e.g. 2026-27)"
-                    value={setup.academicSession}
-                    onChange={(e) => setSetup({ ...setup, academicSession: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Fee UPI ID (Optional, e.g. school@icici)"
-                    value={setup.upiId}
-                    onChange={(e) => setSetup({ ...setup, upiId: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
+            <form onSubmit={handleSuperAdminSetup} className="mt-5 space-y-3.5">
+              <input
+                required
+                placeholder="Your Full Name *"
+                value={superSetup.name}
+                onChange={(e) => setSuperSetup({ ...superSetup, name: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Super Admin Email *"
+                value={superSetup.email}
+                onChange={(e) => setSuperSetup({ ...superSetup, email: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Password (min 6 chars) *"
+                value={superSetup.password}
+                onChange={(e) => setSuperSetup({ ...superSetup, password: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+              <input
+                placeholder="Your Phone (Optional)"
+                value={superSetup.phone}
+                onChange={(e) => setSuperSetup({ ...superSetup, phone: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
-                {loading ? 'Initializing Fresh Workspace...' : 'Create Admin & Launch Clean Workspace'}
+                {loading ? 'Creating...' : 'Create Super Admin & Open Console'}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
           </div>
         ) : (
           <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <h3 className="text-xl font-bold text-slate-900">Staff & Admin Sign In</h3>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-emerald-700" />
+              <h3 className="text-xl font-bold text-slate-900">
+                {schoolInfo ? `${schoolInfo.name} Sign In` : 'Super Admin & School Sign In'}
+              </h3>
+            </div>
             <p className="text-xs text-slate-500 mt-1">
-              Sign in with your Admin, Teacher, Admission Desk, or Accounts credentials.
+              {schoolInfo
+                ? 'Enter your school staff email and password.'
+                : 'Super Admins leave School Code blank. School staff can enter their School Code if needed.'}
             </p>
 
             {error && (
@@ -270,15 +203,28 @@ export const LoginPage: React.FC = () => {
             )}
 
             <form onSubmit={handleLogin} className="mt-5 space-y-4">
+              {!slug && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    School Code / Slug (Leave blank for Super Admin)
+                  </label>
+                  <input
+                    placeholder="e.g. green-valley (Optional)"
+                    value={schoolSlug}
+                    onChange={(e) => setSchoolSlug(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                  />
+                </div>
+              )}
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Staff Email</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
                 <input
                   type="email"
                   required
-                  placeholder="name@yourschool.in"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -287,19 +233,18 @@ export const LoginPage: React.FC = () => {
                 <input
                   type="password"
                   required
-                  placeholder="Enter password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
-                {loading ? 'Signing in...' : 'Sign In to Dashboard'}
+                {loading ? 'Signing in...' : 'Sign In'}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>

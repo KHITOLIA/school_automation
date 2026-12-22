@@ -1,19 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
-async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
+async function dispatchFeeReminder(schoolId: number, invoiceId: number): Promise<boolean> {
   const inv = await db.queryOne<any>(
     `SELECT f.*, s.full_name, s.parent_name, s.parent_whatsapp, c.name AS class_name, c.section AS class_section
      FROM fee_invoices f
      JOIN students s ON s.id = f.student_id
      JOIN classes c ON c.id = s.class_id
-     WHERE f.id = $1`,
-    [invoiceId]
+     WHERE f.id = $1 AND f.school_id = $2`,
+    [invoiceId, schoolId]
   );
   if (!inv) return false;
 
@@ -21,7 +21,8 @@ async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
   if (balance <= 0) return false;
 
   const settings = await db.queryOne<{ school_name: string; upi_id: string | null }>(
-    'SELECT school_name, upi_id FROM school_settings WHERE id = 1'
+    'SELECT school_name, upi_id FROM school_settings WHERE school_id = $1',
+    [schoolId]
   );
   const body = [
     `💳 *Fee Reminder — ${settings?.school_name || 'School'}*`,
@@ -38,6 +39,7 @@ async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
     .join('\n');
 
   await sendWhatsAppMessage({
+    schoolId,
     phone: inv.parent_whatsapp,
     contactName: inv.parent_name,
     category: 'fee_reminder',
@@ -45,16 +47,20 @@ async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
     studentId: inv.student_id,
   });
 
-  await db.query(`UPDATE fee_invoices SET last_reminded_at = NOW(), reminder_count = reminder_count + 1 WHERE id = $1`, [
-    invoiceId,
-  ]);
+  await db.query(
+    `UPDATE fee_invoices SET last_reminded_at = NOW(), reminder_count = reminder_count + 1 WHERE id = $1 AND school_id = $2`,
+    [invoiceId, schoolId]
+  );
   return true;
 }
 
-router.get('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
+router.get('/fees', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : '';
-  const params: unknown[] = [];
-  const where = status && status !== 'all' ? (params.push(status), 'WHERE f.status = $1') : '';
+  const params: unknown[] = [req.schoolId!];
+  const where =
+    status && status !== 'all'
+      ? (params.push(status), 'WHERE f.school_id = $1 AND f.status = $2')
+      : 'WHERE f.school_id = $1';
 
   const invoices = await db.query(
     `SELECT f.*, s.full_name AS student_name, s.admission_no, s.parent_name, s.parent_whatsapp,
@@ -78,13 +84,14 @@ router.get('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
       COALESCE(SUM(amount_paid), 0)::text AS total_collected,
       COUNT(*) FILTER (WHERE status = 'overdue')::text AS overdue_count,
       COUNT(*) FILTER (WHERE status IN ('pending', 'partial'))::text AS pending_count
-     FROM fee_invoices`
+     FROM fee_invoices WHERE school_id = $1`,
+    [req.schoolId!]
   );
 
   res.json({ invoices: invoices.rows, summary });
 });
 
-router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
+router.post('/fees', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
   try {
     const schema = z.object({
       mode: z.enum(['single', 'class']).default('single'),
@@ -102,27 +109,28 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
     }
 
     const d = parsed.data;
+    const schoolId = req.schoolId!;
     const createdIds: number[] = [];
 
     if (d.mode === 'class' && d.classId) {
       const students = await db.query<{ id: number; monthly_fee_amount: number }>(
-        `SELECT id, monthly_fee_amount FROM students WHERE class_id = $1 AND status = 'active'`,
-        [d.classId]
+        `SELECT id, monthly_fee_amount FROM students WHERE school_id = $1 AND class_id = $2 AND status = 'active'`,
+        [schoolId, d.classId]
       );
       for (const s of students.rows) {
         const invNo = `INV-${Date.now().toString().slice(-5)}-${s.id}`;
         const amount = d.amountDue || s.monthly_fee_amount || 4500;
         const row = await db.queryOne<{ id: number }>(
-          `INSERT INTO fee_invoices (invoice_no, student_id, fee_title, amount_due, due_date, status)
-           VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id`,
-          [invNo, s.id, d.feeTitle.trim(), amount, d.dueDate]
+          `INSERT INTO fee_invoices (school_id, invoice_no, student_id, fee_title, amount_due, due_date, status)
+           VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING id`,
+          [schoolId, invNo, s.id, d.feeTitle.trim(), amount, d.dueDate]
         );
         createdIds.push(row!.id);
       }
     } else if (d.studentId) {
       const student = await db.queryOne<{ id: number; monthly_fee_amount: number }>(
-        'SELECT id, monthly_fee_amount FROM students WHERE id = $1',
-        [d.studentId]
+        'SELECT id, monthly_fee_amount FROM students WHERE id = $1 AND school_id = $2',
+        [d.studentId, schoolId]
       );
       if (!student) {
         res.status(404).json({ error: 'Student not found' });
@@ -131,9 +139,9 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
       const invNo = `INV-${Date.now().toString().slice(-6)}`;
       const amount = d.amountDue || student.monthly_fee_amount || 4500;
       const row = await db.queryOne<{ id: number }>(
-        `INSERT INTO fee_invoices (invoice_no, student_id, fee_title, amount_due, due_date, status)
-         VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id`,
-        [invNo, student.id, d.feeTitle.trim(), amount, d.dueDate]
+        `INSERT INTO fee_invoices (school_id, invoice_no, student_id, fee_title, amount_due, due_date, status)
+         VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING id`,
+        [schoolId, invNo, student.id, d.feeTitle.trim(), amount, d.dueDate]
       );
       createdIds.push(row!.id);
     }
@@ -141,7 +149,7 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
     let reminded = 0;
     if (d.sendReminderNow) {
       for (const id of createdIds) {
-        if (await dispatchFeeReminder(id)) reminded++;
+        if (await dispatchFeeReminder(schoolId, id)) reminded++;
       }
     }
 
@@ -151,8 +159,9 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
   }
 });
 
-router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, res) => {
+router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
   const id = Number(req.params.id);
+  const schoolId = req.schoolId!;
   const amount = Number(req.body.amount);
   const paymentMethod = String(req.body.paymentMethod || 'UPI');
   const paymentRef = String(req.body.paymentRef || `TXN-${Date.now().toString().slice(-6)}`);
@@ -162,8 +171,8 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
      FROM fee_invoices f
      JOIN students s ON s.id = f.student_id
      JOIN classes c ON c.id = s.class_id
-     WHERE f.id = $1`,
-    [id]
+     WHERE f.id = $1 AND f.school_id = $2`,
+    [id, schoolId]
   );
   if (!inv) {
     res.status(404).json({ error: 'Invoice not found' });
@@ -177,13 +186,17 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
   const updated = await db.queryOne(
     `UPDATE fee_invoices SET
       amount_paid = $1, status = $2, payment_method = $3, payment_ref = $4, paid_at = NOW()
-     WHERE id = $5 RETURNING *`,
-    [newPaid, newStatus, paymentMethod, paymentRef, id]
+     WHERE id = $5 AND school_id = $6 RETURNING *`,
+    [newPaid, newStatus, paymentMethod, paymentRef, id, schoolId]
   );
 
-  const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+  const settings = await db.queryOne<{ school_name: string }>(
+    'SELECT school_name FROM school_settings WHERE school_id = $1',
+    [schoolId]
+  );
   const balanceLeft = inv.amount_due - newPaid;
   await sendWhatsAppMessage({
+    schoolId,
     phone: inv.parent_whatsapp,
     contactName: inv.parent_name,
     category: 'fee_receipt',
@@ -202,21 +215,22 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
   res.json({ invoice: updated });
 });
 
-router.post('/fees/:id/remind', requireAuth, requireRole('accounts'), async (req, res) => {
-  const ok = await dispatchFeeReminder(Number(req.params.id));
+router.post('/fees/:id/remind', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
+  const ok = await dispatchFeeReminder(req.schoolId!, Number(req.params.id));
   res.json({ ok });
 });
 
-router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), async (_req, res) => {
+router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
   const dueInvoices = await db.query<{ id: number }>(
     `SELECT f.id FROM fee_invoices f
      JOIN students s ON s.id = f.student_id
-     WHERE f.status IN ('pending', 'partial', 'overdue') AND s.status = 'active'`
+     WHERE f.school_id = $1 AND f.status IN ('pending', 'partial', 'overdue') AND s.status = 'active'`,
+    [req.schoolId!]
   );
 
   let sentCount = 0;
   for (const row of dueInvoices.rows) {
-    if (await dispatchFeeReminder(row.id)) sentCount++;
+    if (await dispatchFeeReminder(req.schoolId!, row.id)) sentCount++;
   }
   res.json({ ok: true, sentCount });
 });
