@@ -117,6 +117,41 @@ router.post('/users', requireAuth, requireRole('admin'), async (req, res) => {
   }
 });
 
+router.post('/change-password', requireAuth, async (req, res) => {
+  try {
+    const schema = z.object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(6),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'New password must be at least 6 characters.' });
+      return;
+    }
+
+    const user = await db.queryOne<{ id: number; password_hash: string }>(
+      'SELECT id, password_hash FROM users WHERE id = $1',
+      [req.user!.id]
+    );
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const ok = await bcrypt.compare(parsed.data.currentPassword, user.password_hash);
+    if (!ok) {
+      res.status(400).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+
+    const nextHash = await bcrypt.hash(parsed.data.newPassword, 10);
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [nextHash, req.user!.id]);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to change password' });
+  }
+});
+
 router.delete('/users/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const id = Number(req.params.id);
   if (id === req.user!.id) {

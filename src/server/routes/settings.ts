@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { getPublicBaseUrl } from '../services/whatsapp.js';
+import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
@@ -59,6 +59,8 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         auto_fee_reminder_days_before = COALESCE($27, auto_fee_reminder_days_before),
         auto_fee_overdue_interval_days = COALESCE($28, auto_fee_overdue_interval_days),
         scheduler_enabled = COALESCE($29, scheduler_enabled),
+        whatsapp_template_name = COALESCE($30, whatsapp_template_name),
+        whatsapp_template_lang = COALESCE($31, whatsapp_template_lang),
         updated_at = NOW()
       WHERE id = 1
       RETURNING *`,
@@ -92,11 +94,41 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         s.auto_fee_reminder_days_before ?? null,
         s.auto_fee_overdue_interval_days ?? null,
         typeof s.scheduler_enabled === 'boolean' ? s.scheduler_enabled : null,
+        s.whatsapp_template_name ?? null,
+        s.whatsapp_template_lang ?? null,
       ]
     );
     res.json({ settings: updated });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to update settings' });
+  }
+});
+
+router.post('/settings/test-whatsapp', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const phone = String(req.body.phone || '').trim();
+    if (!phone) {
+      res.status(400).json({ error: 'Recipient WhatsApp number is required.' });
+      return;
+    }
+    const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
+    const customMsg = String(req.body.message || '').trim();
+    const body =
+      customMsg ||
+      `✅ Test Message from *${settings?.school_name || 'EduPulse AI'}*!\n\nYour WhatsApp School Automation connection is working properly.`;
+
+    const msg = await sendWhatsAppMessage({
+      phone,
+      contactName: 'Admin Connection Test',
+      category: 'notice',
+      body,
+    });
+    res.json({
+      ok: msg.delivery_status !== 'failed',
+      message: msg,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Test dispatch failed' });
   }
 });
 

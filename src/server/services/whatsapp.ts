@@ -79,11 +79,14 @@ export async function getWhatsAppConfig() {
     whatsapp_verify_token: string;
     whatsapp_phone_number_id: string | null;
     whatsapp_access_token: string | null;
+    whatsapp_template_name: string | null;
+    whatsapp_template_lang: string | null;
     twilio_account_sid: string | null;
     twilio_auth_token: string | null;
     twilio_whatsapp_number: string | null;
   }>(
     `SELECT whatsapp_provider, whatsapp_verify_token, whatsapp_phone_number_id, whatsapp_access_token,
+            whatsapp_template_name, whatsapp_template_lang,
             twilio_account_sid, twilio_auth_token, twilio_whatsapp_number
      FROM school_settings WHERE id = 1`
   );
@@ -94,6 +97,8 @@ export async function getWhatsAppConfig() {
     verifyToken: config.whatsapp.verifyToken || row?.whatsapp_verify_token || 'edupulse-verify-2026',
     phoneNumberId: config.whatsapp.phoneNumberId || row?.whatsapp_phone_number_id || '',
     accessToken: config.whatsapp.accessToken || row?.whatsapp_access_token || '',
+    templateName: (row?.whatsapp_template_name || '').trim(),
+    templateLang: (row?.whatsapp_template_lang || 'en').trim(),
     twilioSid: config.whatsapp.twilioSid || row?.twilio_account_sid || '',
     twilioAuthToken: config.whatsapp.twilioAuthToken || row?.twilio_auth_token || '',
     twilioNumber: config.whatsapp.twilioNumber || row?.twilio_whatsapp_number || '',
@@ -123,7 +128,32 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
       const isImage = Boolean(params.mediaName && /\.(png|jpe?g|webp)$/i.test(params.mediaName));
 
       let payload: Record<string, unknown>;
-      if (isPublicHttpsMedia && absoluteMediaUrl) {
+      const isProactiveBroadcast = !['admission_bot', 'manual_reply'].includes(params.category);
+
+      if (waConfig.templateName && isProactiveBroadcast) {
+        const compactBody = (absoluteMediaUrl ? `${params.body} | Link: ${absoluteMediaUrl}` : params.body)
+          .replace(/[\r\n]+/g, ' | ')
+          .slice(0, 1000);
+        payload = {
+          messaging_product: 'whatsapp',
+          to: toDigits,
+          type: 'template',
+          template: {
+            name: waConfig.templateName,
+            language: { code: waConfig.templateLang || 'en' },
+            ...(waConfig.templateName === 'hello_world'
+              ? {}
+              : {
+                  components: [
+                    {
+                      type: 'body',
+                      parameters: [{ type: 'text', text: compactBody }],
+                    },
+                  ],
+                }),
+          },
+        };
+      } else if (isPublicHttpsMedia && absoluteMediaUrl) {
         if (isImage) {
           payload = {
             messaging_product: 'whatsapp',

@@ -37,6 +37,8 @@ export async function runMigrations(): Promise<void> {
       whatsapp_phone_number_id TEXT,
       whatsapp_business_account_id TEXT,
       whatsapp_access_token TEXT,
+      whatsapp_template_name TEXT,
+      whatsapp_template_lang TEXT NOT NULL DEFAULT 'en',
       twilio_account_sid TEXT,
       twilio_auth_token TEXT,
       twilio_whatsapp_number TEXT,
@@ -247,5 +249,8 @@ export async function runMigrations(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_messages_created ON whatsapp_messages(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_invoices_status ON fee_invoices(status, due_date);
     CREATE INDEX IF NOT EXISTS idx_exams_date ON exams(exam_date);
+
+    ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_name TEXT;
+    ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_lang TEXT NOT NULL DEFAULT 'en';
   `);
 }

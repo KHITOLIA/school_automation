@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Plus, Save, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
+import { Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
 import { api } from '../lib/api';
 
 export const SettingsPage: React.FC = () => {
@@ -12,6 +12,10 @@ export const SettingsPage: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
 
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'teacher', subjects: '' });
+  const [testPhone, setTestPhone] = useState('+919876543210');
+  const [testingWa, setTestingWa] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
 
   const load = async () => {
     const [sRes, uRes] = await Promise.all([
@@ -390,6 +394,28 @@ export const SettingsPage: React.FC = () => {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
                   />
                 </div>
+                <div className="grid sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Approved Template Name (Optional for 24h+ alerts)
+                    </label>
+                    <input
+                      value={settings.whatsapp_template_name || ''}
+                      onChange={(e) => setSettings({ ...settings, whatsapp_template_name: e.target.value })}
+                      placeholder="e.g. hello_world or school_update"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Template Language Code</label>
+                    <input
+                      value={settings.whatsapp_template_lang || 'en'}
+                      onChange={(e) => setSettings({ ...settings, whatsapp_template_lang: e.target.value })}
+                      placeholder="en or en_US"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 
@@ -469,25 +495,81 @@ export const SettingsPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Webhook & Meta Setup Steps */}
-          <div className="lg:col-span-5 bg-slate-950 text-slate-100 rounded-2xl p-5 space-y-4">
-            <h3 className="text-sm font-bold text-white">Your Live WhatsApp Webhook Endpoint</h3>
-            <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl p-2.5">
-              <code className="text-[11px] text-emerald-300 break-all flex-1">{webhookUrl}</code>
-              <button
-                type="button"
-                onClick={copyWebhook}
-                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer shrink-0"
-              >
-                {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-              </button>
+          {/* Webhook & Meta Setup Steps + Live Connection Test */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <Send className="w-4 h-4 text-emerald-700" />
+                Send Test WhatsApp Message
+              </div>
+              <p className="text-xs text-slate-500">
+                Save your credentials first, then test delivery to your WhatsApp number ({settings.whatsapp_provider || 'simulator'} mode).
+              </p>
+              <div className="flex gap-2">
+                <input
+                  value={testPhone}
+                  onChange={(e) => setTestPhone(e.target.value)}
+                  placeholder="+919876543210"
+                  className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={testingWa}
+                  onClick={async () => {
+                    setTestingWa(true);
+                    setTestResult(null);
+                    try {
+                      const res = await api.post('/api/settings/test-whatsapp', { phone: testPhone });
+                      setTestResult({
+                        ok: res.ok,
+                        detail: res.ok
+                          ? `Sent via ${res.message?.provider} (Status: ${res.message?.delivery_status})`
+                          : res.message?.error_message || 'Delivery failed',
+                      });
+                    } catch (err: any) {
+                      setTestResult({ ok: false, detail: err?.message || 'Test request failed' });
+                    } finally {
+                      setTestingWa(false);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {testingWa ? 'Sending...' : 'Test Now'}
+                </button>
+              </div>
+              {testResult && (
+                <div
+                  className={`p-2.5 rounded-lg text-xs font-medium ${
+                    testResult.ok
+                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50 border border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {testResult.ok ? '✅ ' : '❌ '}
+                  {testResult.detail}
+                </div>
+              )}
             </div>
-            <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-              <div className="font-bold text-emerald-300">How to connect a School's Real WhatsApp Number:</div>
-              <p>1. Open Meta for Developers → Create App → Add <strong>WhatsApp</strong> product.</p>
-              <p>2. Copy <strong>Phone Number ID</strong> and generate a <strong>System User Permanent Token</strong>.</p>
-              <p>3. Under <strong>Configuration → Webhook</strong>, paste the Webhook URL above and Verify Token: <code className="text-amber-300">{settings.whatsapp_verify_token}</code>.</p>
-              <p>4. Subscribe to the <strong>messages</strong> webhook field and switch Delivery Mode to <strong>Meta WhatsApp Cloud API</strong>.</p>
+
+            <div className="bg-slate-950 text-slate-100 rounded-2xl p-5 space-y-4">
+              <h3 className="text-sm font-bold text-white">Your Live WhatsApp Webhook Endpoint</h3>
+              <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl p-2.5">
+                <code className="text-[11px] text-emerald-300 break-all flex-1">{webhookUrl}</code>
+                <button
+                  type="button"
+                  onClick={copyWebhook}
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer shrink-0"
+                >
+                  {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                </button>
+              </div>
+              <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
+                <div className="font-bold text-emerald-300">Fastest Free Test (5 Mins, No Business Verification):</div>
+                <p>1. Open Meta for Developers → Create App → Add <strong>WhatsApp</strong> product.</p>
+                <p>2. In <strong>API Setup</strong>, add up to 5 real phone numbers via OTP and copy <strong>Phone Number ID</strong> + <strong>Temporary/Permanent Token</strong>.</p>
+                <p>3. Under <strong>Configuration → Webhook</strong>, paste the Webhook URL above and Verify Token: <code className="text-amber-300">{settings.whatsapp_verify_token}</code>, then subscribe to <strong>messages</strong>.</p>
+                <p>4. Switch Delivery Mode to <strong>Meta WhatsApp Cloud API</strong>, save, and click <strong>Test Now</strong> above!</p>
+              </div>
             </div>
           </div>
         </form>
@@ -495,55 +577,92 @@ export const SettingsPage: React.FC = () => {
 
       {tab === 'staff' && (
         <div className="grid lg:grid-cols-12 gap-6 items-start">
-          <form onSubmit={handleAddStaff} className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Users className="w-4 h-4 text-emerald-700" />
-              Add Staff / Teacher Account
-            </div>
-            <input
-              required
-              placeholder="Full Name"
-              value={newUser.name}
-              onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              type="email"
-              required
-              placeholder="Email"
-              value={newUser.email}
-              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              type="password"
-              required
-              minLength={6}
-              placeholder="Password (min 6 chars)"
-              value={newUser.password}
-              onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <select
-              value={newUser.role}
-              onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          <div className="lg:col-span-4 space-y-5">
+            <form onSubmit={handleAddStaff} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <Users className="w-4 h-4 text-emerald-700" />
+                Add Staff / Teacher Account
+              </div>
+              <input
+                required
+                placeholder="Full Name"
+                value={newUser.name}
+                onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Email"
+                value={newUser.email}
+                onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Password (min 6 chars)"
+                value={newUser.password}
+                onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <select
+                value={newUser.role}
+                onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              >
+                <option value="teacher">Teacher</option>
+                <option value="admission">Admission Desk</option>
+                <option value="accounts">Accounts / Fees</option>
+                <option value="admin">Principal / Admin</option>
+              </select>
+              <input
+                placeholder="Subjects / Department"
+                value={newUser.subjects}
+                onChange={(e) => setNewUser({ ...newUser, subjects: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                Create Staff Account
+              </button>
+            </form>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await api.post('/api/auth/change-password', pwForm);
+                setPwForm({ currentPassword: '', newPassword: '' });
+                notify('Your login password was updated successfully!');
+              }}
+              className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3"
             >
-              <option value="teacher">Teacher</option>
-              <option value="admission">Admission Desk</option>
-              <option value="accounts">Accounts / Fees</option>
-              <option value="admin">Principal / Admin</option>
-            </select>
-            <input
-              placeholder="Subjects / Department"
-              value={newUser.subjects}
-              onChange={(e) => setNewUser({ ...newUser, subjects: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer">
-              Create Staff Account
-            </button>
-          </form>
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <KeyRound className="w-4 h-4 text-emerald-700" />
+                Change My Password
+              </div>
+              <input
+                type="password"
+                required
+                placeholder="Current Password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="New Password (min 6 chars)"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button type="submit" className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+                Update Password
+              </button>
+            </form>
+          </div>
 
           <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
             <table className="w-full text-left text-xs">
