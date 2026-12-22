@@ -1,0 +1,103 @@
+import { Router } from 'express';
+import { db } from '../db/client.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { getPublicBaseUrl } from '../services/whatsapp.js';
+
+const router = Router();
+
+router.get('/public/school', async (_req, res) => {
+  const row = await db.queryOne(
+    `SELECT school_name, tagline, address, phone, email, website, academic_session,
+            principal_name, school_timings, fee_structure_json, transport_routes_json,
+            facilities_json, admission_process_json, upi_id
+     FROM school_settings WHERE id = 1`
+  );
+  res.json({ school: row });
+});
+
+router.get('/settings', requireAuth, async (_req, res) => {
+  const row = await db.queryOne('SELECT * FROM school_settings WHERE id = 1');
+  const baseUrl = getPublicBaseUrl();
+  res.json({
+    settings: row,
+    webhookUrl: `${baseUrl}/api/webhooks/whatsapp`,
+    publicAdmissionUrl: `${baseUrl}/apply`,
+  });
+});
+
+router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const s = req.body;
+    const updated = await db.queryOne(
+      `UPDATE school_settings SET
+        school_name = COALESCE($1, school_name),
+        tagline = COALESCE($2, tagline),
+        address = COALESCE($3, address),
+        phone = COALESCE($4, phone),
+        email = COALESCE($5, email),
+        website = COALESCE($6, website),
+        academic_session = COALESCE($7, academic_session),
+        principal_name = COALESCE($8, principal_name),
+        admission_officer_name = COALESCE($9, admission_officer_name),
+        admission_officer_phone = COALESCE($10, admission_officer_phone),
+        school_timings = COALESCE($11, school_timings),
+        fee_structure_json = COALESCE($12::jsonb, fee_structure_json),
+        transport_routes_json = COALESCE($13::jsonb, transport_routes_json),
+        facilities_json = COALESCE($14::jsonb, facilities_json),
+        admission_process_json = COALESCE($15::jsonb, admission_process_json),
+        upi_id = COALESCE($16, upi_id),
+        whatsapp_provider = COALESCE($17, whatsapp_provider),
+        whatsapp_verify_token = COALESCE($18, whatsapp_verify_token),
+        whatsapp_phone_number_id = COALESCE($19, whatsapp_phone_number_id),
+        whatsapp_business_account_id = COALESCE($20, whatsapp_business_account_id),
+        whatsapp_access_token = COALESCE($21, whatsapp_access_token),
+        twilio_account_sid = COALESCE($22, twilio_account_sid),
+        twilio_auth_token = COALESCE($23, twilio_auth_token),
+        twilio_whatsapp_number = COALESCE($24, twilio_whatsapp_number),
+        gemini_api_key = COALESCE($25, gemini_api_key),
+        auto_exam_reminder_days = COALESCE($26::jsonb, auto_exam_reminder_days),
+        auto_fee_reminder_days_before = COALESCE($27, auto_fee_reminder_days_before),
+        auto_fee_overdue_interval_days = COALESCE($28, auto_fee_overdue_interval_days),
+        scheduler_enabled = COALESCE($29, scheduler_enabled),
+        updated_at = NOW()
+      WHERE id = 1
+      RETURNING *`,
+      [
+        s.school_name ?? null,
+        s.tagline ?? null,
+        s.address ?? null,
+        s.phone ?? null,
+        s.email ?? null,
+        s.website ?? null,
+        s.academic_session ?? null,
+        s.principal_name ?? null,
+        s.admission_officer_name ?? null,
+        s.admission_officer_phone ?? null,
+        s.school_timings ?? null,
+        s.fee_structure_json ? JSON.stringify(s.fee_structure_json) : null,
+        s.transport_routes_json ? JSON.stringify(s.transport_routes_json) : null,
+        s.facilities_json ? JSON.stringify(s.facilities_json) : null,
+        s.admission_process_json ? JSON.stringify(s.admission_process_json) : null,
+        s.upi_id ?? null,
+        s.whatsapp_provider ?? null,
+        s.whatsapp_verify_token ?? null,
+        s.whatsapp_phone_number_id ?? null,
+        s.whatsapp_business_account_id ?? null,
+        s.whatsapp_access_token ?? null,
+        s.twilio_account_sid ?? null,
+        s.twilio_auth_token ?? null,
+        s.twilio_whatsapp_number ?? null,
+        s.gemini_api_key ?? null,
+        s.auto_exam_reminder_days ? JSON.stringify(s.auto_exam_reminder_days) : null,
+        s.auto_fee_reminder_days_before ?? null,
+        s.auto_fee_overdue_interval_days ?? null,
+        typeof s.scheduler_enabled === 'boolean' ? s.scheduler_enabled : null,
+      ]
+    );
+    res.json({ settings: updated });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to update settings' });
+  }
+});
+
+export default router;

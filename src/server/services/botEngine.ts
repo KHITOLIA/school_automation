@@ -1,0 +1,622 @@
+import crypto from 'node:crypto';
+import { db } from '../db/client.js';
+import { config } from '../config.js';
+import { getPublicBaseUrl, normalizePhone, sendWhatsAppMessage, type WhatsAppMessageRow } from './whatsapp.js';
+
+interface SchoolSettings {
+  school_name: string;
+  tagline: string;
+  address: string;
+  phone: string;
+  email: string;
+  website: string | null;
+  academic_session: string;
+  principal_name: string;
+  admission_officer_name: string | null;
+  admission_officer_phone: string | null;
+  school_timings: string;
+  fee_structure_json: Array<{
+    classGroup: string;
+    admissionFee: number;
+    tuitionQuarterly: number;
+    transportMonthly: number;
+    annualCharges: number;
+    notes?: string;
+  }>;
+  transport_routes_json: Array<{
+    routeName: string;
+    stops: string;
+    monthlyFee: number;
+    busFeatures: string;
+  }>;
+  facilities_json: Array<{
+    title: string;
+    description: string;
+  }>;
+  admission_process_json: {
+    steps: string[];
+    documents: string[];
+    ageCriteria: string;
+    scholarshipInfo: string;
+  };
+  gemini_api_key: string | null;
+}
+
+interface SessionState {
+  phone: string;
+  step: string;
+  draft_json: Record<string, any>;
+  last_inquiry_id: number | null;
+  bot_paused: boolean;
+}
+
+async function getSchoolSettings(): Promise<SchoolSettings> {
+  const row = await db.queryOne<SchoolSettings>('SELECT * FROM school_settings WHERE id = 1');
+  if (!row) throw new Error('School settings not initialized');
+  return row;
+}
+
+function buildMainMenu(settings: SchoolSettings): string {
+  return [
+    `Namaste! Welcome to *${settings.school_name}* (${settings.academic_session} Admissions Open)`,
+    `${settings.tagline}`,
+    '',
+    `How can I help you today? Reply with a number or ask any question:`,
+    `1️⃣ *Fee Structure & Scholarships*`,
+    `2️⃣ *Classes, Timings & Curriculum*`,
+    `3️⃣ *School Bus & Transport Routes*`,
+    `4️⃣ *Campus Facilities & Labs*`,
+    `5️⃣ *Admission Process & Apply Now*`,
+    `6️⃣ *Speak to Admission Counselor*`,
+    '',
+    `💡 _Tip: You can type directly like "Class 5 fees", "bus route Noida", or "I want admission"!_`,
+  ].join('\n');
+}
+
+function formatFeesReply(settings: SchoolSettings): string {
+  const lines = settings.fee_structure_json.map(
+    (f) =>
+      `• *${f.classGroup}*: Tuition ₹${f.tuitionQuarterly.toLocaleString('en-IN')}/quarter | Admission ₹${f.admissionFee.toLocaleString('en-IN')} (one-time) | Annual ₹${f.annualCharges.toLocaleString('en-IN')}`
+  );
+  return [
+    `💰 *${settings.school_name} — Fee Structure (${settings.academic_session})*`,
+    '',
+    ...lines,
+    '',
+    `🚌 *Transport*: ₹1,400 – ₹2,400/month depending on route distance.`,
+    `🎓 *Scholarships*: ${settings.admission_process_json.scholarshipInfo}`,
+    '',
+    `Would you like to apply or get the Admission Form on WhatsApp? Reply *APPLY* or *5*.`,
+  ].join('\n');
+}
+
+function formatTransportReply(settings: SchoolSettings): string {
+  const routes = settings.transport_routes_json.map(
+    (r) => `🚌 *${r.routeName}*\n   Stops: ${r.stops}\n   Fee: ₹${r.monthlyFee.toLocaleString('en-IN')}/month (${r.busFeatures})`
+  );
+  return [
+    `🚌 *Safe GPS-Tracked School Transport*`,
+    '',
+    ...routes,
+    '',
+    `All buses have live parent GPS tracking, female attendant, and CCTV cameras.`,
+    `Reply *APPLY* or *5* to register your child & reserve a bus seat!`,
+  ].join('\n');
+}
+
+function formatFacilitiesReply(settings: SchoolSettings): string {
+  const items = settings.facilities_json.map((f) => `✅ *${f.title}*: ${f.description}`);
+  return [
+    `🏫 *Campus & Facilities at ${settings.school_name}*`,
+    '',
+    ...items,
+    '',
+    `⏰ *School Timings*: ${settings.school_timings}`,
+    `📍 *Address*: ${settings.address}`,
+    '',
+    `Want to book a campus tour & get the admission form? Reply *APPLY*!`,
+  ].join('\n');
+}
+
+function formatClassesReply(settings: SchoolSettings): string {
+  return [
+    `📚 *Classes & Academic Curriculum (${settings.academic_session})*`,
+    '',
+    `• *Pre-Primary*: Nursery, LKG, UKG (Activity & Montessori Blend)`,
+    `• *Primary Wing*: Class 1 to Class 5 (CBSE Foundation + Coding & Robotics)`,
+    `• *Middle Wing*: Class 6 to Class 8 (STEM Labs, Olympiad & Sports)`,
+    `• *Senior Wing*: Class 9 to Class 12 (Science, Commerce & Humanities)`,
+    '',
+    `⏰ *Timings*: ${settings.school_timings}`,
+    `👩‍🏫 *Student-Teacher Ratio*: 25:1 with daily WhatsApp homework & progress updates.`,
+    '',
+    `Reply *1* for Fees or *APPLY* to receive the Admission Form!`,
+  ].join('\n');
+}
+
+function formatAdmissionProcessReply(settings: SchoolSettings): string {
+  const steps = settings.admission_process_json.steps.map((s, idx) => `${idx + 1}. ${s}`);
+  const docs = settings.admission_process_json.documents.map((d) => `• ${d}`);
+  return [
+    `📝 *Admission Process (${settings.academic_session})*`,
+    '',
+    ...steps,
+    '',
+    `*Documents Required:*`,
+    ...docs,
+    '',
+    `*Age Criteria:* ${settings.admission_process_json.ageCriteria}`,
+    '',
+    `✨ *Ready to apply?* Just reply *APPLY* and I will collect your quick details and send your instant Admission Form link!`,
+  ].join('\n');
+}
+
+async function tryGeminiAnswer(question: string, settings: SchoolSettings): Promise<string | null> {
+  const apiKey = config.geminiApiKey || settings.gemini_api_key || '';
+  if (!apiKey) return null;
+
+  try {
+    const context = JSON.stringify({
+      schoolName: settings.school_name,
+      session: settings.academic_session,
+      timings: settings.school_timings,
+      address: settings.address,
+      phone: settings.phone,
+      fees: settings.fee_structure_json,
+      transport: settings.transport_routes_json,
+      facilities: settings.facilities_json,
+      admissionProcess: settings.admission_process_json,
+    });
+
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `You are the polite WhatsApp Admissions Assistant for ${settings.school_name}. Answer the parent's query concisely (under 150 words) using ONLY the verified school facts below. Use WhatsApp formatting (*bold*). End by inviting them to reply APPLY if they want the admission form.\n\nSchool Data:\n${context}\n\nParent Query: ${question}`,
+                },
+              ],
+            },
+          ],
+        }),
+      }
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as any;
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    return typeof text === 'string' && text.trim() ? text.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function upsertInquiryFromBot(params: {
+  phone: string;
+  topic: string;
+  parentName?: string;
+  studentName?: string;
+  applyingClass?: string;
+  transportNeeded?: boolean;
+  locality?: string;
+  visitDate?: string;
+  status?: string;
+  existingInquiryId?: number | null;
+}) {
+  if (params.existingInquiryId) {
+    const updated = await db.queryOne<{ id: number; inquiry_token: string }>(
+      `UPDATE admission_inquiries
+       SET parent_name = COALESCE($1, parent_name),
+           student_name = COALESCE($2, student_name),
+           applying_class = COALESCE($3, applying_class),
+           transport_needed = COALESCE($4, transport_needed),
+           locality = COALESCE($5, locality),
+           preferred_visit_date = COALESCE($6, preferred_visit_date),
+           status = COALESCE($7, status),
+           inquiry_topic = COALESCE($8, inquiry_topic),
+           updated_at = NOW()
+       WHERE id = $9
+       RETURNING id, inquiry_token`,
+      [
+        params.parentName ?? null,
+        params.studentName ?? null,
+        params.applyingClass ?? null,
+        params.transportNeeded ?? null,
+        params.locality ?? null,
+        params.visitDate ?? null,
+        params.status ?? null,
+        params.topic,
+        params.existingInquiryId,
+      ]
+    );
+    if (updated) return updated;
+  }
+
+  const token = `adm_${crypto.randomBytes(5).toString('hex')}`;
+  const created = await db.queryOne<{ id: number; inquiry_token: string }>(
+    `INSERT INTO admission_inquiries (
+      inquiry_token, parent_name, parent_whatsapp, student_name, applying_class,
+      transport_needed, locality, source, inquiry_topic, status, preferred_visit_date
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'whatsapp', $8, $9, $10)
+    RETURNING id, inquiry_token`,
+    [
+      token,
+      params.parentName || null,
+      params.phone,
+      params.studentName || null,
+      params.applyingClass || null,
+      params.transportNeeded ?? false,
+      params.locality || null,
+      params.topic,
+      params.status || 'new',
+      params.visitDate || null,
+    ]
+  );
+  return created!;
+}
+
+export async function handleIncomingWhatsAppMessage(opts: {
+  rawPhone: string;
+  contactName?: string;
+  text: string;
+  provider: 'simulator' | 'meta' | 'twilio';
+  providerMessageId?: string;
+}): Promise<{
+  inboundMessage: WhatsAppMessageRow;
+  outboundReplies: WhatsAppMessageRow[];
+}> {
+  const phone = normalizePhone(opts.rawPhone);
+  const body = opts.text.trim();
+  const lower = body.toLowerCase();
+  const settings = await getSchoolSettings();
+
+  // Check if known parent in student directory
+  const knownStudent = await db.queryOne<{ id: number; full_name: string; parent_name: string }>(
+    'SELECT id, full_name, parent_name FROM students WHERE parent_whatsapp = $1 LIMIT 1',
+    [phone]
+  );
+
+  // Record inbound message
+  const inboundMessage = (await db.queryOne<WhatsAppMessageRow>(
+    `INSERT INTO whatsapp_messages (
+      phone, contact_name, direction, category, body, provider, provider_message_id, delivery_status, student_id
+    ) VALUES ($1, $2, 'inbound', 'admission_bot', $3, $4, $5, 'delivered', $6)
+    RETURNING *`,
+    [
+      phone,
+      opts.contactName || knownStudent?.parent_name || null,
+      body,
+      opts.provider,
+      opts.providerMessageId || `in_${Date.now()}`,
+      knownStudent?.id ?? null,
+    ]
+  ))!;
+
+  // Load or initialize session
+  let session = await db.queryOne<SessionState>('SELECT * FROM whatsapp_sessions WHERE phone = $1', [phone]);
+  if (!session) {
+    session = (await db.queryOne<SessionState>(
+      `INSERT INTO whatsapp_sessions (phone, step, draft_json) VALUES ($1, 'idle', '{}'::jsonb) RETURNING *`,
+      [phone]
+    ))!;
+  }
+
+  // If staff manually paused bot for live human chat, don't auto-reply unless user types MENU or RESET
+  if (session.bot_paused && !/^(menu|hi|hello|reset|start)$/i.test(lower)) {
+    return { inboundMessage, outboundReplies: [] };
+  }
+
+  const outboundReplies: WhatsAppMessageRow[] = [];
+  const forceSim = opts.provider === 'simulator';
+  const baseUrl = getPublicBaseUrl();
+
+  const sendReply = async (replyText: string, category = 'admission_bot') => {
+    const msg = await sendWhatsAppMessage({
+      phone,
+      contactName: opts.contactName || session?.draft_json?.parentName || knownStudent?.parent_name || null,
+      category,
+      body: replyText,
+      studentId: knownStudent?.id ?? null,
+      forceSimulator: forceSim,
+    });
+    outboundReplies.push(msg);
+  };
+
+  // Global reset/cancel commands
+  if (/^(menu|cancel|stop|restart|reset|0)$/i.test(lower)) {
+    await db.query(
+      `UPDATE whatsapp_sessions SET step = 'idle', bot_paused = FALSE, updated_at = NOW() WHERE phone = $1`,
+      [phone]
+    );
+    await sendReply(buildMainMenu(settings));
+    return { inboundMessage, outboundReplies };
+  }
+
+  // Handle active multi-step Admission Lead Capture flow
+  if (session.step === 'collect_parent_name') {
+    const draft = { ...(session.draft_json || {}), parentName: body };
+    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_student_name', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
+      JSON.stringify(draft),
+      phone,
+    ]);
+    await sendReply(`Thank you, *${body}*! 😊\n\nWhat is the *Student's Full Name*?`);
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (session.step === 'collect_student_name') {
+    const draft = { ...(session.draft_json || {}), studentName: body };
+    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_class', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
+      JSON.stringify(draft),
+      phone,
+    ]);
+    await sendReply(`Great! Which *Class* are you seeking admission for *${body}*? (e.g., Nursery, KG, Class 1, Class 5, Class 9, Class 11 Science)`);
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (session.step === 'collect_class') {
+    const draft = { ...(session.draft_json || {}), applyingClass: body };
+    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_transport', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
+      JSON.stringify(draft),
+      phone,
+    ]);
+    await sendReply(
+      `Noted (*${body}*). Will you require *School Bus Transport*? If yes, please share your *Area / Locality* (or reply *No* if self-drop).`
+    );
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (session.step === 'collect_transport') {
+    const noTransport = /^(no|nope|nah|self|own|not needed)$/i.test(lower);
+    const draft = {
+      ...(session.draft_json || {}),
+      transportNeeded: !noTransport,
+      locality: noTransport ? 'Self Drop' : body,
+    };
+    await db.query(`UPDATE whatsapp_sessions SET step = 'collect_visit_date', draft_json = $1, updated_at = NOW() WHERE phone = $2`, [
+      JSON.stringify(draft),
+      phone,
+    ]);
+    await sendReply(
+      `Almost done! When would you prefer a *Counselor Callback or Campus Visit*? (e.g., Tomorrow 11 AM, This Saturday, or type *Call ASAP*)`
+    );
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (session.step === 'collect_visit_date') {
+    const draft: Record<string, any> = { ...(session.draft_json || {}), visitDate: body };
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Admission Application via WhatsApp',
+      parentName: draft.parentName,
+      studentName: draft.studentName,
+      applyingClass: draft.applyingClass,
+      transportNeeded: Boolean(draft.transportNeeded),
+      locality: draft.locality,
+      visitDate: body,
+      status: 'form_sent',
+      existingInquiryId: session.last_inquiry_id,
+    });
+
+    await db.query(
+      `UPDATE admission_inquiries SET dept_notified = TRUE, updated_at = NOW() WHERE id = $1`,
+      [inquiry.id]
+    );
+    await db.query(
+      `UPDATE whatsapp_sessions SET step = 'idle', draft_json = $1, last_inquiry_id = $2, updated_at = NOW() WHERE phone = $3`,
+      [JSON.stringify(draft), inquiry.id, phone]
+    );
+
+    const formUrl = `${baseUrl}/apply/${inquiry.inquiry_token}`;
+    await sendReply(
+      [
+        `🎉 *Admission Inquiry Registered!* (Ref: #ADM-${inquiry.id})`,
+        '',
+        `👤 *Parent*: ${draft.parentName}`,
+        `🎒 *Student*: ${draft.studentName} (*${draft.applyingClass}*)`,
+        `🚌 *Transport*: ${draft.transportNeeded ? `Yes (${draft.locality})` : 'No'}`,
+        `📅 *Preferred Slot*: ${body}`,
+        '',
+        `📝 *Your Online Admission Form Link:*`,
+        `${formUrl}`,
+        '',
+        `Our Admissions Department has been notified and will reach out shortly. Reply *MENU* anytime for more details!`,
+      ].join('\n')
+    );
+
+    // Automatically notify School Admissions Department on WhatsApp!
+    if (settings.admission_officer_phone) {
+      const deptAlert = [
+        `🔔 *NEW ADMISSION LEAD (#ADM-${inquiry.id})*`,
+        `Parent: ${draft.parentName} (${phone})`,
+        `Student: ${draft.studentName} — ${draft.applyingClass}`,
+        `Transport: ${draft.transportNeeded ? `Yes (${draft.locality})` : 'No'}`,
+        `Preferred Callback/Visit: ${body}`,
+        `Status: Online Form Sent automatically`,
+      ].join('\n');
+
+      const alertMsg = await sendWhatsAppMessage({
+        phone: settings.admission_officer_phone,
+        contactName: settings.admission_officer_name || 'Admissions Desk',
+        category: 'admission_alert',
+        body: deptAlert,
+        forceSimulator: forceSim,
+      });
+      outboundReplies.push(alertMsg);
+    }
+
+    return { inboundMessage, outboundReplies };
+  }
+
+  // Intent Classification for idle state (English + Hinglish keywords)
+  const wantsApply =
+    lower === '5' ||
+    /\b(apply|admission form|interested|enroll|enrol|register|admission chahiye|form bhejo|form send|admit|join)\b/i.test(lower);
+
+  const wantsCounselor =
+    lower === '6' || /\b(human|counselor|counsellor|call me|talk to staff|agent|representative|baat karna|phone)\b/i.test(lower);
+
+  const wantsFees =
+    lower === '1' || /\b(fee|fees|charges|tuition|cost|kitni|paisa|kharcha|installment|quarterly|scholarship)\b/i.test(lower);
+
+  const wantsClasses =
+    lower === '2' || /\b(class|classes|nursery|kg|cbse|board|syllabus|timing|timings|hours|stream|curriculum)\b/i.test(lower);
+
+  const wantsTransport =
+    lower === '3' || /\b(bus|transport|van|route|pickup|drop|cab|gaadi|area|sector)\b/i.test(lower);
+
+  const wantsFacilities =
+    lower === '4' || /\b(facility|facilities|lab|labs|sports|library|cctv|ac|smart class|campus|hostel|playground)\b/i.test(lower);
+
+  const wantsProcess =
+    /\b(process|document|documents|age|criteria|kaise|procedure|admission)\b/i.test(lower);
+
+  const isGreeting = /^(hi|hello|hey|namaste|good morning|good afternoon|good evening|hii|helo|start)$/i.test(lower);
+
+  if (wantsApply) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Started Admission Application',
+      status: 'new',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(
+      `UPDATE whatsapp_sessions SET step = 'collect_parent_name', draft_json = '{}'::jsonb, last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`,
+      [inquiry.id, phone]
+    );
+    await sendReply(
+      `Wonderful! Let's complete your quick admission inquiry in 30 seconds so I can send your personalized *Admission Form*.\n\n1/5 — What is the *Parent / Guardian's Full Name*?`
+    );
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (wantsCounselor) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Requested Counselor Callback',
+      parentName: opts.contactName || knownStudent?.parent_name,
+      status: 'follow_up',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(`UPDATE admission_inquiries SET dept_notified = TRUE, updated_at = NOW() WHERE id = $1`, [inquiry.id]);
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+
+    await sendReply(
+      `📞 I have alerted our Admissions Counselor (*${settings.admission_officer_name || 'Admissions Desk'}*) with your number (${phone}).\n\nYou can also call our helpline at *${settings.phone}* between ${settings.school_timings}.\n\nOr reply *APPLY* to get the instant online admission form!`
+    );
+
+    if (settings.admission_officer_phone) {
+      const alertMsg = await sendWhatsAppMessage({
+        phone: settings.admission_officer_phone,
+        contactName: settings.admission_officer_name || 'Admissions Desk',
+        category: 'admission_alert',
+        body: `📞 *CALLBACK REQUEST (#ADM-${inquiry.id})*\nPhone: ${phone}\nMessage: "${body}"`,
+        forceSimulator: forceSim,
+      });
+      outboundReplies.push(alertMsg);
+    }
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (wantsFees) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Fee Structure Inquiry',
+      parentName: opts.contactName,
+      status: 'new',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await sendReply(formatFeesReply(settings));
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (wantsTransport) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Transport & Bus Routes Inquiry',
+      parentName: opts.contactName,
+      status: 'new',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await sendReply(formatTransportReply(settings));
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (wantsFacilities) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Campus & Facilities Inquiry',
+      parentName: opts.contactName,
+      status: 'new',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await sendReply(formatFacilitiesReply(settings));
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (wantsClasses) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Classes & Curriculum Inquiry',
+      parentName: opts.contactName,
+      status: 'new',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await sendReply(formatClassesReply(settings));
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (wantsProcess) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: 'Admission Process Inquiry',
+      parentName: opts.contactName,
+      status: 'new',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await sendReply(formatAdmissionProcessReply(settings));
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (isGreeting) {
+    await sendReply(buildMainMenu(settings));
+    return { inboundMessage, outboundReplies };
+  }
+
+  // Try optional Gemini AI smart reply for custom freeform parent queries
+  const aiAnswer = await tryGeminiAnswer(body, settings);
+  if (aiAnswer) {
+    const inquiry = await upsertInquiryFromBot({
+      phone,
+      topic: `Custom Inquiry: ${body.slice(0, 60)}`,
+      parentName: opts.contactName,
+      status: 'new',
+      existingInquiryId: session.last_inquiry_id,
+    });
+    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+    await sendReply(aiAnswer);
+    return { inboundMessage, outboundReplies };
+  }
+
+  // Fallback helpful response + menu
+  const inquiry = await upsertInquiryFromBot({
+    phone,
+    topic: `General Inquiry: ${body.slice(0, 60)}`,
+    parentName: opts.contactName,
+    status: 'new',
+    existingInquiryId: session.last_inquiry_id,
+  });
+  await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE phone = $2`, [inquiry.id, phone]);
+  await sendReply(
+    `Thank you for messaging *${settings.school_name}*! I've logged your query for our Admissions team.\n\nMeanwhile, choose an option below:\n\n${buildMainMenu(settings)}`
+  );
+  return { inboundMessage, outboundReplies };
+}

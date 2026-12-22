@@ -1,0 +1,86 @@
+import express from 'express';
+import cors from 'cors';
+import compression from 'compression';
+import path from 'node:path';
+import fs from 'node:fs';
+import { config } from './config.js';
+import { getDbDriverMode, initDatabase } from './db/client.js';
+import { runMigrations } from './db/schema.js';
+import { seedIfEmpty } from './db/seed.js';
+import { captureBaseUrlFromRequest } from './services/whatsapp.js';
+import { startAutomationScheduler } from './services/scheduler.js';
+
+import authRoutes from './routes/auth.js';
+import filesRoutes from './routes/files.js';
+import settingsRoutes from './routes/settings.js';
+import studentsRoutes from './routes/students.js';
+import admissionsRoutes from './routes/admissions.js';
+import homeworkRoutes from './routes/homework.js';
+import examsRoutes from './routes/exams.js';
+import noticesRoutes from './routes/notices.js';
+import resultsRoutes from './routes/results.js';
+import feesRoutes from './routes/fees.js';
+import whatsappRoutes from './routes/whatsapp.js';
+
+async function bootstrap() {
+  await initDatabase();
+  await runMigrations();
+  await seedIfEmpty();
+
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(cors());
+  app.use(compression());
+  app.use(express.json({ limit: '5mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+  app.use((req, _res, next) => {
+    captureBaseUrlFromRequest(req);
+    next();
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'edupulse-school-automation',
+      db: getDbDriverMode(),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/files', filesRoutes);
+  app.use('/api', settingsRoutes);
+  app.use('/api', studentsRoutes);
+  app.use('/api', admissionsRoutes);
+  app.use('/api', homeworkRoutes);
+  app.use('/api', examsRoutes);
+  app.use('/api', noticesRoutes);
+  app.use('/api', resultsRoutes);
+  app.use('/api', feesRoutes);
+  app.use('/api', whatsappRoutes);
+
+  // Serve built React frontend in production (or when dist/client exists)
+  const clientDist = path.resolve(process.cwd(), 'dist', 'client');
+  if (fs.existsSync(clientDist)) {
+    app.use(express.static(clientDist));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(clientDist, 'index.html'));
+    });
+  }
+
+  startAutomationScheduler();
+
+  app.listen(config.port, '0.0.0.0', () => {
+    console.log(`[Server] EduPulse School WhatsApp Automation running on http://0.0.0.0:${config.port} (DB: ${getDbDriverMode()})`);
+  });
+}
+
+bootstrap().catch((err) => {
+  console.error('Fatal startup error:', err);
+  process.exit(1);
+});
