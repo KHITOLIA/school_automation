@@ -360,8 +360,8 @@ export const SettingsPage: React.FC = () => {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold"
               >
                 <option value="simulator">Built-In Simulator (Works Instantly with Zero API Keys)</option>
+                <option value="twilio">Twilio WhatsApp API (Easiest Setup — Recommended)</option>
                 <option value="meta">Meta WhatsApp Cloud API (Official Production)</option>
-                <option value="twilio">Twilio WhatsApp Business API</option>
               </select>
             </div>
 
@@ -421,25 +421,43 @@ export const SettingsPage: React.FC = () => {
 
             {settings.whatsapp_provider === 'twilio' && (
               <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <input
-                  value={settings.twilio_account_sid || ''}
-                  onChange={(e) => setSettings({ ...settings, twilio_account_sid: e.target.value })}
-                  placeholder="Twilio Account SID (AC...)"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                />
-                <input
-                  type="password"
-                  value={settings.twilio_auth_token || ''}
-                  onChange={(e) => setSettings({ ...settings, twilio_auth_token: e.target.value })}
-                  placeholder="Twilio Auth Token"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                />
-                <input
-                  value={settings.twilio_whatsapp_number || ''}
-                  onChange={(e) => setSettings({ ...settings, twilio_whatsapp_number: e.target.value })}
-                  placeholder="Twilio Sender (e.g. +14155238886)"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Twilio Account SID</label>
+                  <input
+                    value={settings.twilio_account_sid || ''}
+                    onChange={(e) => setSettings({ ...settings, twilio_account_sid: e.target.value })}
+                    placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Twilio Auth Token</label>
+                  <input
+                    type="password"
+                    value={settings.twilio_auth_token || ''}
+                    onChange={(e) => setSettings({ ...settings, twilio_auth_token: e.target.value })}
+                    placeholder="Your Twilio Auth Token"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-600">Twilio WhatsApp Sender Number</label>
+                    <button
+                      type="button"
+                      onClick={() => setSettings({ ...settings, twilio_whatsapp_number: '+14155238886' })}
+                      className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      Use Sandbox (+14155238886)
+                    </button>
+                  </div>
+                  <input
+                    value={settings.twilio_whatsapp_number || ''}
+                    onChange={(e) => setSettings({ ...settings, twilio_whatsapp_number: e.target.value })}
+                    placeholder="+14155238886"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
+                  />
+                </div>
               </div>
             )}
 
@@ -563,13 +581,23 @@ export const SettingsPage: React.FC = () => {
                   {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
-              <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                <div className="font-bold text-emerald-300">Fastest Free Test (5 Mins, No Business Verification):</div>
-                <p>1. Open Meta for Developers → Create App → Add <strong>WhatsApp</strong> product.</p>
-                <p>2. In <strong>API Setup</strong>, add up to 5 real phone numbers via OTP and copy <strong>Phone Number ID</strong> + <strong>Temporary/Permanent Token</strong>.</p>
-                <p>3. Under <strong>Configuration → Webhook</strong>, paste the Webhook URL above and Verify Token: <code className="text-amber-300">{settings.whatsapp_verify_token}</code>, then subscribe to <strong>messages</strong>.</p>
-                <p>4. Switch Delivery Mode to <strong>Meta WhatsApp Cloud API</strong>, save, and click <strong>Test Now</strong> above!</p>
-              </div>
+              {settings.whatsapp_provider === 'meta' ? (
+                <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
+                  <div className="font-bold text-emerald-300">Meta Cloud API Setup:</div>
+                  <p>1. Open Meta for Developers → Create App → Add <strong>WhatsApp</strong> product.</p>
+                  <p>2. In <strong>API Setup</strong>, copy <strong>Phone Number ID</strong> + <strong>Access Token</strong>.</p>
+                  <p>3. Under <strong>Configuration → Webhook</strong>, paste the Webhook URL above and Verify Token: <code className="text-amber-300">{settings.whatsapp_verify_token}</code>, then subscribe to <strong>messages</strong>.</p>
+                  <p>4. Save and click <strong>Test Now</strong> above!</p>
+                </div>
+              ) : (
+                <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
+                  <div className="font-bold text-emerald-300">Easy Twilio WhatsApp Setup (No Meta Confusion):</div>
+                  <p>1. Sign up free at <strong>twilio.com/try-twilio</strong> and open <strong>Messaging → Try it out → Send a WhatsApp message</strong>.</p>
+                  <p>2. From your own WhatsApp phone, send the shown <strong>join &lt;code&gt;</strong> message to <strong>+1 415 523 8886</strong>.</p>
+                  <p>3. In Twilio <strong>Sandbox Settings</strong>, paste the Webhook URL above under <strong>"When a message comes in"</strong> (POST) and save.</p>
+                  <p>4. Copy <strong>Account SID</strong> &amp; <strong>Auth Token</strong> from Twilio Console Home, select <strong>Twilio WhatsApp API</strong> on the left, click <strong>Use Sandbox (+14155238886)</strong>, save, and click <strong>Test Now</strong>!</p>
+                </div>
+              )}
             </div>
           </div>
         </form>

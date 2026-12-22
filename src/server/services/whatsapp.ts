@@ -211,11 +211,17 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
       const fromNumber = waConfig.twilioNumber.startsWith('whatsapp:')
         ? waConfig.twilioNumber
         : `whatsapp:${normalizePhone(waConfig.twilioNumber)}`;
+      const fullBody = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
+      const safeBody = fullBody.length > 1580 ? `${fullBody.slice(0, 1575)}...` : fullBody;
+
       bodyParams.set('From', fromNumber);
       bodyParams.set('To', `whatsapp:${phone}`);
-      bodyParams.set('Body', params.body);
+      bodyParams.set('Body', safeBody);
       if (absoluteMediaUrl && absoluteMediaUrl.startsWith('https://')) {
         bodyParams.set('MediaUrl', absoluteMediaUrl);
+      }
+      if (baseUrl.startsWith('https://')) {
+        bodyParams.set('StatusCallback', `${baseUrl}/api/webhooks/whatsapp`);
       }
 
       const basicAuth = Buffer.from(`${waConfig.twilioSid}:${waConfig.twilioAuthToken}`).toString('base64');

@@ -85,6 +85,21 @@ router.post('/webhooks/whatsapp', async (req, res) => {
       return;
     }
 
+    // 3. Twilio WhatsApp Delivery Status Callback
+    if (payload.MessageSid && (payload.MessageStatus || payload.SmsStatus)) {
+      const st = String(payload.MessageStatus || payload.SmsStatus).toLowerCase();
+      const mappedStatus = st === 'undelivered' ? 'failed' : st;
+      await db.query(
+        `UPDATE whatsapp_messages
+         SET delivery_status = $1,
+             error_message = COALESCE($2, error_message)
+         WHERE provider_message_id = $3`,
+        [mappedStatus, payload.ErrorMessage ? String(payload.ErrorMessage) : null, String(payload.MessageSid)]
+      );
+      res.status(200).json({ status: 'updated' });
+      return;
+    }
+
     res.status(200).json({ status: 'ignored' });
   } catch (err: any) {
     console.error('[Webhook Error]', err);
