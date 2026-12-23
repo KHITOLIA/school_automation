@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, CalendarClock, FileSpreadsheet, FileText, Send, Share2, Trash2 } from 'lucide-react';
-import { api, formatDateTime } from '../lib/api';
+import { api, formatDateTime, formatDispatchResult } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 export const ExamsPage: React.FC = () => {
@@ -82,11 +82,13 @@ export const ExamsPage: React.FC = () => {
         passingMarks: Number(examForm.passingMarks),
       });
       setExamForm((p) => ({ ...p, syllabus: '' }));
-      notify(
-        examForm.sendNow
-          ? `Exam scheduled & syllabus alert sent to ${res.sentCount} parents on WhatsApp!`
-          : 'Exam scheduled for automatic reminders.'
-      );
+      if (examForm.sendNow) {
+        const outcome = formatDispatchResult(res, `Exam scheduled & syllabus alert sent to ${res.sentCount} parent(s) on WhatsApp!`);
+        if (outcome.ok) notify(outcome.message);
+        else setError(outcome.message);
+      } else {
+        notify('Exam scheduled for automatic reminders.');
+      }
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to schedule exam.');
@@ -99,7 +101,9 @@ export const ExamsPage: React.FC = () => {
     setError(null);
     try {
       const res = await api.post(`/api/exams/${id}/remind`);
-      notify(`Exam date & syllabus reminder sent to ${res.sentCount} parents on WhatsApp!`);
+      const outcome = formatDispatchResult(res, `Exam date & syllabus reminder sent to ${res.sentCount} parent(s) on WhatsApp!`);
+      if (outcome.ok) notify(outcome.message);
+      else setError(outcome.message);
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to send exam reminder.');
@@ -123,11 +127,13 @@ export const ExamsPage: React.FC = () => {
       });
       setSheetForm((p) => ({ ...p, title: '', description: '' }));
       setSheetFile(null);
-      notify(
-        sheetForm.autoShare
-          ? `Sheet uploaded & shared on WhatsApp with ${res.sentCount} parents!`
-          : 'Sheet saved.'
-      );
+      if (sheetForm.autoShare) {
+        const outcome = formatDispatchResult(res, `Sheet uploaded & shared on WhatsApp with ${res.sentCount} parent(s)!`);
+        if (outcome.ok) notify(outcome.message);
+        else setError(outcome.message);
+      } else {
+        notify('Sheet saved.');
+      }
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to upload sheet.');
@@ -140,7 +146,9 @@ export const ExamsPage: React.FC = () => {
     setError(null);
     try {
       const res = await api.post(`/api/materials/${id}/share`);
-      notify(`Shared worksheet/exam sheet to ${res.sentCount} parents on WhatsApp!`);
+      const outcome = formatDispatchResult(res, `Shared worksheet/exam sheet to ${res.sentCount} parent(s) on WhatsApp!`);
+      if (outcome.ok) notify(outcome.message);
+      else setError(outcome.message);
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to share sheet.');
@@ -454,8 +462,13 @@ export const ExamsPage: React.FC = () => {
                     <FileText className="w-3.5 h-3.5" /> {m.file_name}
                   </a>
                 )}
-                <div className="text-[11px] text-slate-400 pt-1">
-                  Shared with {m.shared_count} parents · {formatDateTime(m.created_at)}
+                <div className="text-[11px] pt-1">
+                  {Number(m.shared_count || 0) > 0 ? (
+                    <span className="text-emerald-700 font-semibold">Shared with {m.shared_count} parents</span>
+                  ) : (
+                    <span className="text-amber-700 font-semibold">Saved (Not sent on live WhatsApp yet)</span>
+                  )}{' '}
+                  <span className="text-slate-400">· {formatDateTime(m.created_at)}</span>
                 </div>
               </div>
             ))}

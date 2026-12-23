@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, FileText, Send, Trash2 } from 'lucide-react';
-import { api, formatDateTime } from '../lib/api';
+import { api, formatDateTime, formatDispatchResult } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 export const HomeworkPage: React.FC = () => {
@@ -62,11 +62,13 @@ export const HomeworkPage: React.FC = () => {
       setTitle('');
       setDescription('');
       setAttachment(null);
-      notify(
-        autoSend
-          ? `Homework saved & automatically sent on WhatsApp to ${res.sentCount} parents!`
-          : 'Homework saved as draft.'
-      );
+      if (autoSend) {
+        const outcome = formatDispatchResult(res, `Homework saved & dispatched to ${res.sentCount} parent(s) on WhatsApp!`);
+        if (outcome.ok) notify(outcome.message);
+        else setError(outcome.message);
+      } else {
+        notify('Homework saved as draft.');
+      }
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to publish homework.');
@@ -79,7 +81,9 @@ export const HomeworkPage: React.FC = () => {
     setError(null);
     try {
       const res = await api.post(`/api/homework/${id}/resend`);
-      notify(`Resent homework alert to ${res.sentCount} parents on WhatsApp!`);
+      const outcome = formatDispatchResult(res, `Resent homework alert to ${res.sentCount} parent(s) on WhatsApp!`);
+      if (outcome.ok) notify(outcome.message);
+      else setError(outcome.message);
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to resend homework.');
@@ -260,9 +264,13 @@ export const HomeworkPage: React.FC = () => {
 
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
                 <span>By {hw.teacher_name} · {formatDateTime(hw.created_at)}</span>
-                <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Sent to {hw.sent_count} parents
-                </span>
+                {Number(hw.sent_count || 0) > 0 ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Sent to {hw.sent_count} parents
+                  </span>
+                ) : (
+                  <span className="text-amber-700 font-semibold">Saved (Not sent on live WhatsApp yet)</span>
+                )}
               </div>
             </div>
           ))}

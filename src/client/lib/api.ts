@@ -99,3 +99,27 @@ export function formatDateTime(iso: string | null | undefined): string {
     minute: '2-digit',
   });
 }
+
+export interface DispatchOutcome {
+  ok: boolean;
+  message: string;
+}
+
+export function formatDispatchResult(res: any, successMessage: string): DispatchOutcome {
+  if (res?.warning) {
+    return { ok: false, message: res.warning };
+  }
+  if ((res?.failedCount || 0) > 0) {
+    return {
+      ok: false,
+      message: `${res.failedCount} message(s) failed to deliver on WhatsApp${res.errors?.[0] ? `: ${res.errors[0]}` : '.'}`,
+    };
+  }
+  if ((res?.simulatorCount || 0) > 0 && (res?.sentCount || 0) === 0) {
+    return {
+      ok: false,
+      message: 'Saved in portal, but WhatsApp is in Simulator Mode (not sent to real WhatsApp). Connect Twilio or Meta in School & API Setup.',
+    };
+  }
+  return { ok: true, message: successMessage };
+}

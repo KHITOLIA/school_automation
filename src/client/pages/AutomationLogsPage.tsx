@@ -119,11 +119,18 @@ export const AutomationLogsPage: React.FC = () => {
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                         l.delivery_status === 'failed'
                           ? 'bg-rose-100 text-rose-800'
-                          : 'bg-emerald-100 text-emerald-800'
+                          : l.provider === 'simulator'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
                       {l.delivery_status} ({l.provider})
                     </span>
+                    {l.error_message && (
+                      <div className="mt-1 text-[11px] font-medium text-rose-700 max-w-xs leading-snug">
+                        {l.error_message}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

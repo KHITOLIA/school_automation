@@ -3,7 +3,7 @@ import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { handleIncomingWhatsAppMessage } from '../services/botEngine.js';
 import { runAutomatedJobs } from '../services/scheduler.js';
-import { getWhatsAppConfig, normalizePhone, sendWhatsAppMessage } from '../services/whatsapp.js';
+import { formatTwilioError, getWhatsAppConfig, normalizePhone, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
 
@@ -113,12 +113,16 @@ router.post('/webhooks/whatsapp', async (req, res) => {
     if (payload.MessageSid && (payload.MessageStatus || payload.SmsStatus)) {
       const st = String(payload.MessageStatus || payload.SmsStatus).toLowerCase();
       const mappedStatus = st === 'undelivered' ? 'failed' : st;
+      const errDetail =
+        payload.ErrorCode || payload.ErrorMessage
+          ? formatTwilioError(payload.ErrorCode, payload.ErrorMessage)
+          : null;
       await db.query(
         `UPDATE whatsapp_messages
          SET delivery_status = $1,
              error_message = COALESCE($2, error_message)
          WHERE provider_message_id = $3`,
-        [mappedStatus, payload.ErrorMessage ? String(payload.ErrorMessage) : null, String(payload.MessageSid)]
+        [mappedStatus, errDetail, String(payload.MessageSid)]
       );
       res.status(200).json({ status: 'updated' });
       return;
@@ -231,6 +235,30 @@ router.post('/whatsapp/threads/:phone/toggle-bot', requireAuth, requireRole('adm
     [phone, paused]
   );
   res.json({ ok: true, botPaused: paused });
+});
+
+router.get('/whatsapp/status', requireAuth, async (_req, res) => {
+  const waConfig = await getWhatsAppConfig();
+  const configured =
+    waConfig.provider === 'twilio'
+      ? Boolean(waConfig.twilioSid && waConfig.twilioAuthToken && waConfig.twilioNumber)
+      : waConfig.provider === 'meta'
+        ? Boolean(waConfig.phoneNumberId && waConfig.accessToken)
+        : false;
+
+  const recentFailures = await db.query(
+    `SELECT id, category, contact_name, right(phone, 4) AS phone_last4, provider, error_message, created_at
+     FROM whatsapp_messages
+     WHERE direction = 'outbound' AND delivery_status = 'failed'
+     ORDER BY created_at DESC, id DESC
+     LIMIT 5`
+  );
+
+  res.json({
+    provider: waConfig.provider,
+    configured,
+    recentFailures: recentFailures.rows,
+  });
 });
 
 router.get('/whatsapp/logs', requireAuth, async (req, res) => {

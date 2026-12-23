@@ -2,11 +2,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { sendWhatsAppMessage } from '../services/whatsapp.js';
+import {
+  getWhatsAppConfig,
+  sendWhatsAppMessage,
+  summarizeDispatches,
+  type WhatsAppMessageRow,
+} from '../services/whatsapp.js';
 
 const router = Router();
 
-async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
+async function dispatchFeeReminder(invoiceId: number): Promise<WhatsAppMessageRow | null> {
   const inv = await db.queryOne<any>(
     `SELECT f.*, s.full_name, s.parent_name, s.parent_whatsapp, c.name AS class_name, c.section AS class_section
      FROM fee_invoices f
@@ -15,10 +20,10 @@ async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
      WHERE f.id = $1`,
     [invoiceId]
   );
-  if (!inv) return false;
+  if (!inv) return null;
 
   const balance = inv.amount_due - inv.amount_paid;
-  if (balance <= 0) return false;
+  if (balance <= 0) return null;
 
   const settings = await db.queryOne<{ school_name: string; upi_id: string | null }>(
     'SELECT school_name, upi_id FROM school_settings WHERE id = 1'
@@ -37,7 +42,7 @@ async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
     .filter(Boolean)
     .join('\n');
 
-  await sendWhatsAppMessage({
+  const msg = await sendWhatsAppMessage({
     phone: inv.parent_whatsapp,
     contactName: inv.parent_name,
     category: 'fee_reminder',
@@ -45,10 +50,12 @@ async function dispatchFeeReminder(invoiceId: number): Promise<boolean> {
     studentId: inv.student_id,
   });
 
-  await db.query(`UPDATE fee_invoices SET last_reminded_at = NOW(), reminder_count = reminder_count + 1 WHERE id = $1`, [
-    invoiceId,
-  ]);
-  return true;
+  if (msg.delivery_status !== 'failed') {
+    await db.query(`UPDATE fee_invoices SET last_reminded_at = NOW(), reminder_count = reminder_count + 1 WHERE id = $1`, [
+      invoiceId,
+    ]);
+  }
+  return msg;
 }
 
 router.get('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
@@ -138,14 +145,21 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
       createdIds.push(row!.id);
     }
 
-    let reminded = 0;
+    const sentMessages: WhatsAppMessageRow[] = [];
     if (d.sendReminderNow) {
       for (const id of createdIds) {
-        if (await dispatchFeeReminder(id)) reminded++;
+        const msg = await dispatchFeeReminder(id);
+        if (msg) sentMessages.push(msg);
       }
     }
+    const waConfig = await getWhatsAppConfig();
+    const summary = d.sendReminderNow ? summarizeDispatches(sentMessages, waConfig.provider) : null;
 
-    res.status(201).json({ createdCount: createdIds.length, reminded });
+    res.status(201).json({
+      createdCount: createdIds.length,
+      reminded: summary?.sentCount ?? 0,
+      ...(summary || {}),
+    });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to create fee invoice' });
   }
@@ -183,7 +197,7 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
 
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const balanceLeft = inv.amount_due - newPaid;
-  await sendWhatsAppMessage({
+  const receiptMsg = await sendWhatsAppMessage({
     phone: inv.parent_whatsapp,
     contactName: inv.parent_name,
     category: 'fee_receipt',
@@ -198,13 +212,17 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
       balanceLeft > 0 ? `📌 *Remaining Balance*: ₹${balanceLeft.toLocaleString('en-IN')}` : `🎉 *Status*: Fully Paid — Thank you!`,
     ].join('\n'),
   });
+  const waConfig = await getWhatsAppConfig();
+  const summary = summarizeDispatches([receiptMsg], waConfig.provider);
 
-  res.json({ invoice: updated });
+  res.json({ invoice: updated, ...summary });
 });
 
 router.post('/fees/:id/remind', requireAuth, requireRole('accounts'), async (req, res) => {
-  const ok = await dispatchFeeReminder(Number(req.params.id));
-  res.json({ ok });
+  const msg = await dispatchFeeReminder(Number(req.params.id));
+  const waConfig = await getWhatsAppConfig();
+  const summary = summarizeDispatches(msg ? [msg] : [], waConfig.provider);
+  res.json({ ok: summary.failedCount === 0, ...summary });
 });
 
 router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), async (_req, res) => {
@@ -214,11 +232,14 @@ router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), async 
      WHERE f.status IN ('pending', 'partial', 'overdue') AND s.status = 'active'`
   );
 
-  let sentCount = 0;
+  const msgs: WhatsAppMessageRow[] = [];
   for (const row of dueInvoices.rows) {
-    if (await dispatchFeeReminder(row.id)) sentCount++;
+    const msg = await dispatchFeeReminder(row.id);
+    if (msg) msgs.push(msg);
   }
-  res.json({ ok: true, sentCount });
+  const waConfig = await getWhatsAppConfig();
+  const summary = summarizeDispatches(msgs, waConfig.provider);
+  res.json({ ok: summary.failedCount === 0, ...summary });
 });
 
 export default router;

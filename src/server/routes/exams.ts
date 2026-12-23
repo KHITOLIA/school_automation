@@ -2,17 +2,25 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
+import {
+  getPublicBaseUrl,
+  getWhatsAppConfig,
+  sendWhatsAppMessage,
+  summarizeDispatches,
+  type DispatchBatchSummary,
+  type WhatsAppMessageRow,
+} from '../services/whatsapp.js';
 
 const router = Router();
 
-async function dispatchExamReminder(examId: number): Promise<number> {
+async function dispatchExamReminder(examId: number): Promise<DispatchBatchSummary> {
+  const waConfig = await getWhatsAppConfig();
   const exam = await db.queryOne<any>(
     `SELECT e.*, c.name AS class_name, c.section AS class_section
      FROM exams e JOIN classes c ON c.id = e.class_id WHERE e.id = $1`,
     [examId]
   );
-  if (!exam) return 0;
+  if (!exam) return summarizeDispatches([], waConfig.provider);
 
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const students = await db.query<{ id: number; full_name: string; parent_name: string; parent_whatsapp: string }>(
@@ -20,7 +28,7 @@ async function dispatchExamReminder(examId: number): Promise<number> {
     [exam.class_id]
   );
 
-  let sentCount = 0;
+  const messages: WhatsAppMessageRow[] = [];
   for (const s of students.rows) {
     const body = [
       `📘 *Exam Schedule & Syllabus Reminder — ${settings?.school_name || 'School'}*`,
@@ -34,25 +42,27 @@ async function dispatchExamReminder(examId: number): Promise<number> {
       `📖 *Syllabus*: ${exam.syllabus}`,
     ].join('\n');
 
-    await sendWhatsAppMessage({
-      phone: s.parent_whatsapp,
-      contactName: s.parent_name,
-      category: 'exam_reminder',
-      body,
-      studentId: s.id,
-    });
-    sentCount++;
+    messages.push(
+      await sendWhatsAppMessage({
+        phone: s.parent_whatsapp,
+        contactName: s.parent_name,
+        category: 'exam_reminder',
+        body,
+        studentId: s.id,
+      })
+    );
   }
-  return sentCount;
+  return summarizeDispatches(messages, waConfig.provider);
 }
 
-async function dispatchMaterialWhatsApp(materialId: number): Promise<number> {
+async function dispatchMaterialWhatsApp(materialId: number): Promise<DispatchBatchSummary> {
+  const waConfig = await getWhatsAppConfig();
   const m = await db.queryOne<any>(
     `SELECT m.*, c.name AS class_name, c.section AS class_section
      FROM study_materials m JOIN classes c ON c.id = m.class_id WHERE m.id = $1`,
     [materialId]
   );
-  if (!m) return 0;
+  if (!m) return summarizeDispatches([], waConfig.provider);
 
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const students = await db.query<{ id: number; full_name: string; parent_name: string; parent_whatsapp: string }>(
@@ -70,7 +80,7 @@ async function dispatchMaterialWhatsApp(materialId: number): Promise<number> {
   const mediaUrl = m.file_id ? `/api/files/${m.file_id}/${encodeURIComponent(m.file_name || 'sheet.pdf')}` : null;
   const fullMediaUrl = mediaUrl ? `${getPublicBaseUrl()}${mediaUrl}` : null;
 
-  let sentCount = 0;
+  const messages: WhatsAppMessageRow[] = [];
   for (const s of students.rows) {
     const body = [
       `*${typeLabel[m.material_type] || 'Study Sheet'} — ${settings?.school_name || 'School'}*`,
@@ -84,20 +94,24 @@ async function dispatchMaterialWhatsApp(materialId: number): Promise<number> {
       .filter(Boolean)
       .join('\n');
 
-    await sendWhatsAppMessage({
-      phone: s.parent_whatsapp,
-      contactName: s.parent_name,
-      category: 'worksheet',
-      body,
-      mediaUrl,
-      mediaName: m.file_name,
-      studentId: s.id,
-    });
-    sentCount++;
+    messages.push(
+      await sendWhatsAppMessage({
+        phone: s.parent_whatsapp,
+        contactName: s.parent_name,
+        category: 'worksheet',
+        body,
+        mediaUrl,
+        mediaName: m.file_name,
+        studentId: s.id,
+      })
+    );
   }
 
-  await db.query('UPDATE study_materials SET shared_count = shared_count + $1 WHERE id = $2', [sentCount, m.id]);
-  return sentCount;
+  const summary = summarizeDispatches(messages, waConfig.provider);
+  if (summary.sentCount > 0) {
+    await db.query('UPDATE study_materials SET shared_count = shared_count + $1 WHERE id = $2', [summary.sentCount, m.id]);
+  }
+  return summary;
 }
 
 router.get('/exams', requireAuth, async (_req, res) => {
@@ -136,20 +150,28 @@ router.post('/exams', requireAuth, requireRole('teacher'), async (req, res) => {
       [d.examName.trim(), d.classId, d.subject.trim(), d.examDate, d.startTime, d.room || null, d.maxMarks, d.passingMarks, d.syllabus.trim()]
     );
 
-    let sentCount = 0;
+    let dispatch: DispatchBatchSummary = {
+      attempted: 0,
+      sentCount: 0,
+      simulatorCount: 0,
+      failedCount: 0,
+      provider: 'simulator',
+      errors: [],
+      warning: null,
+    };
     if (d.sendNow) {
-      sentCount = await dispatchExamReminder(created.id);
+      dispatch = await dispatchExamReminder(created.id);
     }
 
-    res.status(201).json({ exam: created, sentCount });
+    res.status(201).json({ exam: created, ...dispatch });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to schedule exam' });
   }
 });
 
 router.post('/exams/:id/remind', requireAuth, requireRole('teacher'), async (req, res) => {
-  const sentCount = await dispatchExamReminder(Number(req.params.id));
-  res.json({ ok: true, sentCount });
+  const dispatch = await dispatchExamReminder(Number(req.params.id));
+  res.json({ ok: dispatch.failedCount === 0, ...dispatch });
 });
 
 router.delete('/exams/:id', requireAuth, requireRole('teacher'), async (req, res) => {
@@ -202,21 +224,29 @@ router.post('/materials', requireAuth, requireRole('teacher'), async (req, res) 
       ]
     );
 
-    let sentCount = 0;
+    let dispatch: DispatchBatchSummary = {
+      attempted: 0,
+      sentCount: 0,
+      simulatorCount: 0,
+      failedCount: 0,
+      provider: 'simulator',
+      errors: [],
+      warning: null,
+    };
     if (d.autoShare !== false) {
-      sentCount = await dispatchMaterialWhatsApp(created.id);
-      created.shared_count = sentCount;
+      dispatch = await dispatchMaterialWhatsApp(created.id);
+      created.shared_count = dispatch.sentCount;
     }
 
-    res.status(201).json({ material: created, sentCount });
+    res.status(201).json({ material: created, ...dispatch });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to share material' });
   }
 });
 
 router.post('/materials/:id/share', requireAuth, requireRole('teacher'), async (req, res) => {
-  const sentCount = await dispatchMaterialWhatsApp(Number(req.params.id));
-  res.json({ ok: true, sentCount });
+  const dispatch = await dispatchMaterialWhatsApp(Number(req.params.id));
+  res.json({ ok: dispatch.failedCount === 0, ...dispatch });
 });
 
 router.delete('/materials/:id', requireAuth, requireRole('teacher'), async (req, res) => {

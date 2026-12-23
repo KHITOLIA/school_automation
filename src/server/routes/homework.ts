@@ -2,7 +2,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
+import {
+  getPublicBaseUrl,
+  getWhatsAppConfig,
+  sendWhatsAppMessage,
+  summarizeDispatches,
+  type DispatchBatchSummary,
+  type WhatsAppMessageRow,
+} from '../services/whatsapp.js';
 
 const router = Router();
 
@@ -16,7 +23,8 @@ async function dispatchHomeworkWhatsApp(hw: {
   attachment_file_id: string | null;
   attachment_name: string | null;
   teacher_name: string;
-}): Promise<number> {
+}): Promise<DispatchBatchSummary> {
+  const waConfig = await getWhatsAppConfig();
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const cls = await db.queryOne<{ name: string; section: string }>('SELECT name, section FROM classes WHERE id = $1', [
     hw.class_id,
@@ -31,7 +39,7 @@ async function dispatchHomeworkWhatsApp(hw: {
     : null;
   const fullMediaUrl = mediaUrl ? `${getPublicBaseUrl()}${mediaUrl}` : null;
 
-  let sentCount = 0;
+  const messages: WhatsAppMessageRow[] = [];
   for (const s of students.rows) {
     const body = [
       `📚 *Daily Homework — ${settings?.school_name || 'School'}*`,
@@ -47,7 +55,7 @@ async function dispatchHomeworkWhatsApp(hw: {
       .filter(Boolean)
       .join('\n');
 
-    await sendWhatsAppMessage({
+    const msg = await sendWhatsAppMessage({
       phone: s.parent_whatsapp,
       contactName: s.parent_name,
       category: 'homework',
@@ -56,11 +64,14 @@ async function dispatchHomeworkWhatsApp(hw: {
       mediaName: hw.attachment_name,
       studentId: s.id,
     });
-    sentCount++;
+    messages.push(msg);
   }
 
-  await db.query('UPDATE homework SET sent_count = sent_count + $1 WHERE id = $2', [sentCount, hw.id]);
-  return sentCount;
+  const summary = summarizeDispatches(messages, waConfig.provider);
+  if (summary.sentCount > 0) {
+    await db.query('UPDATE homework SET sent_count = sent_count + $1 WHERE id = $2', [summary.sentCount, hw.id]);
+  }
+  return summary;
 }
 
 router.get('/homework', requireAuth, async (req, res) => {
@@ -117,13 +128,21 @@ router.post('/homework', requireAuth, requireRole('teacher'), async (req, res) =
       ]
     );
 
-    let sentCount = 0;
+    let dispatch: DispatchBatchSummary = {
+      attempted: 0,
+      sentCount: 0,
+      simulatorCount: 0,
+      failedCount: 0,
+      provider: 'simulator',
+      errors: [],
+      warning: null,
+    };
     if (autoSend) {
-      sentCount = await dispatchHomeworkWhatsApp(created);
-      created.sent_count = sentCount;
+      dispatch = await dispatchHomeworkWhatsApp(created);
+      created.sent_count = dispatch.sentCount;
     }
 
-    res.status(201).json({ homework: created, sentCount });
+    res.status(201).json({ homework: created, ...dispatch });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to publish homework' });
   }
@@ -135,8 +154,8 @@ router.post('/homework/:id/resend', requireAuth, requireRole('teacher'), async (
     res.status(404).json({ error: 'Homework not found' });
     return;
   }
-  const sentCount = await dispatchHomeworkWhatsApp(hw);
-  res.json({ ok: true, sentCount });
+  const dispatch = await dispatchHomeworkWhatsApp(hw);
+  res.json({ ok: dispatch.failedCount === 0, ...dispatch });
 });
 
 router.delete('/homework/:id', requireAuth, requireRole('teacher'), async (req, res) => {

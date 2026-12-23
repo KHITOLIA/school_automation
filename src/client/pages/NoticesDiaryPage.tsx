@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Calendar, Clock, FileText, Send, Trash2 } from 'lucide-react';
-import { api, formatDateTime } from '../lib/api';
+import { api, formatDateTime, formatDispatchResult } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 const CATEGORIES = [
@@ -81,11 +81,13 @@ export const NoticesDiaryPage: React.FC = () => {
 
       setForm((p) => ({ ...p, title: '', content: '', eventDate: '', scheduledFor: '' }));
       setAttachment(null);
-      notify(
-        form.sendNow
-          ? `Dispatched to ${res.sentCount} parents on WhatsApp!`
-          : 'Scheduled for automatic WhatsApp delivery!'
-      );
+      if (form.sendNow) {
+        const outcome = formatDispatchResult(res, `Dispatched to ${res.sentCount} parent(s) on WhatsApp!`);
+        if (outcome.ok) notify(outcome.message);
+        else setError(outcome.message);
+      } else {
+        notify('Scheduled for automatic WhatsApp delivery!');
+      }
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to save notice.');
@@ -279,9 +281,16 @@ export const NoticesDiaryPage: React.FC = () => {
                     {n.status !== 'sent' && (
                       <button
                         onClick={async () => {
-                          const r = await api.post(`/api/notices/${n.id}/send-now`);
-                          notify(`Sent to ${r.sentCount} parents!`);
-                          load();
+                          setError(null);
+                          try {
+                            const r = await api.post(`/api/notices/${n.id}/send-now`);
+                            const outcome = formatDispatchResult(r, `Sent to ${r.sentCount} parent(s) on WhatsApp!`);
+                            if (outcome.ok) notify(outcome.message);
+                            else setError(outcome.message);
+                            await load();
+                          } catch (err: any) {
+                            setError(err?.message || 'Failed to send notice.');
+                          }
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer"
                       >
@@ -316,8 +325,10 @@ export const NoticesDiaryPage: React.FC = () => {
                     <span className="inline-flex items-center gap-1 text-amber-700 font-semibold">
                       <Clock className="w-3.5 h-3.5" /> Scheduled for {formatDateTime(n.scheduled_for)}
                     </span>
-                  ) : (
+                  ) : Number(n.sent_count || 0) > 0 ? (
                     <span className="text-emerald-700 font-semibold">Sent to {n.sent_count} parents</span>
+                  ) : (
+                    <span className="text-amber-700 font-semibold">Saved (Not sent on live WhatsApp yet)</span>
                   )}
                 </div>
               </div>

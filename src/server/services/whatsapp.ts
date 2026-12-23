@@ -32,6 +32,7 @@ export function getPublicBaseUrl(): string {
 export function normalizePhone(raw: string): string {
   const cleaned = raw.replace(/^whatsapp:/i, '').replace(/[^\d+]/g, '');
   if (!cleaned) return '';
+  if (cleaned.startsWith('00')) return `+${cleaned.slice(2)}`;
   if (cleaned.startsWith('+')) return cleaned;
   if (cleaned.length === 10 && /^[6-9]/.test(cleaned)) {
     return `+91${cleaned}`;
@@ -43,6 +44,79 @@ export function normalizePhone(raw: string): string {
     return `+${cleaned}`;
   }
   return `+${cleaned}`;
+}
+
+export function formatTwilioError(code?: string | number | null, rawMessage?: string | null): string {
+  const c = code !== undefined && code !== null ? String(code).trim() : '';
+  const msg = (rawMessage || '').trim();
+  const hints: Record<string, string> = {
+    '63007': "Invalid Twilio WhatsApp From number. In Settings, click 'Use Sandbox (+14155238886)' or use a Twilio WhatsApp-approved sender.",
+    '63015': "Parent WhatsApp number has NOT joined Twilio Sandbox yet. Ask the parent to send your Sandbox 'join <keyword>' message to +1 415 523 8886 on WhatsApp first.",
+    '63016': 'Outside 24-hour WhatsApp session window. Ask the parent to message your WhatsApp number once or use an approved Twilio WhatsApp template.',
+    '20003': 'Invalid Twilio Account SID or Auth Token. Re-check credentials in School & API Setup.',
+    '21211': 'Invalid recipient WhatsApp number format. Include country code (e.g. +919876543210).',
+    '63003': 'Invalid recipient WhatsApp number format. Include country code (e.g. +919876543210).',
+  };
+  if (c && hints[c]) {
+    return `[Twilio ${c}] ${hints[c]}`;
+  }
+  if (c) return `[Twilio ${c}] ${msg || 'WhatsApp delivery rejected by Twilio'}`;
+  return msg || 'WhatsApp delivery failed via Twilio';
+}
+
+export function formatMetaError(code?: string | number | null, rawMessage?: string | null): string {
+  const c = code !== undefined && code !== null ? String(code).trim() : '';
+  const msg = (rawMessage || '').trim();
+  if (c === '131047') {
+    return '[Meta 131047] 24-hour WhatsApp window closed for this parent. Set an Approved Template Name in Settings or have parent send a message first.';
+  }
+  if (c === '190') {
+    return '[Meta 190] Meta Access Token expired or invalid. Update permanent token in School & API Setup.';
+  }
+  if (c) return `[Meta ${c}] ${msg || 'Meta Cloud API rejected message'}`;
+  return msg || 'Meta Cloud API delivery failed';
+}
+
+export interface DispatchBatchSummary {
+  attempted: number;
+  sentCount: number;
+  simulatorCount: number;
+  failedCount: number;
+  provider: string;
+  errors: string[];
+  warning: string | null;
+}
+
+export function isRealWhatsAppDispatch(msg: Pick<WhatsAppMessageRow, 'provider' | 'delivery_status'>): boolean {
+  return msg.delivery_status !== 'failed' && msg.provider !== 'simulator';
+}
+
+export function summarizeDispatches(messages: WhatsAppMessageRow[], configuredProvider: string): DispatchBatchSummary {
+  const attempted = messages.length;
+  const failed = messages.filter((m) => m.delivery_status === 'failed');
+  const simulated = messages.filter((m) => m.delivery_status !== 'failed' && m.provider === 'simulator');
+  const sent = messages.filter(isRealWhatsAppDispatch);
+  const errors = Array.from(new Set(failed.map((m) => m.error_message || 'Delivery failed')));
+
+  let warning: string | null = null;
+  if (attempted === 0) {
+    warning = 'No active students found in this class yet, so no parent WhatsApp messages were sent.';
+  } else if (failed.length > 0) {
+    warning = `${failed.length} of ${attempted} WhatsApp message(s) FAILED: ${errors[0]}`;
+  } else if (simulated.length > 0 && sent.length === 0) {
+    warning =
+      'Saved in portal, but WhatsApp is in SIMULATOR MODE (not sent to real parent WhatsApp). Ask School Admin to connect Twilio or Meta in School & API Setup → WhatsApp & Automation.';
+  }
+
+  return {
+    attempted,
+    sentCount: sent.length,
+    simulatorCount: simulated.length,
+    failedCount: failed.length,
+    provider: messages[0]?.provider || configuredProvider,
+    errors,
+    warning,
+  };
 }
 
 export interface SendWhatsAppParams {
@@ -120,131 +194,143 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
   let deliveryStatus = 'delivered';
   let errorMessage: string | null = null;
 
-  if (activeProvider === 'meta' && waConfig.phoneNumberId && waConfig.accessToken) {
-    try {
-      const toDigits = phone.replace(/^\+/, '');
-      const endpoint = `https://graph.facebook.com/v21.0/${waConfig.phoneNumberId}/messages`;
-      const isPublicHttpsMedia = Boolean(absoluteMediaUrl && absoluteMediaUrl.startsWith('https://'));
-      const isImage = Boolean(params.mediaName && /\.(png|jpe?g|webp)$/i.test(params.mediaName));
+  if (!phone) {
+    deliveryStatus = 'failed';
+    errorMessage = 'Invalid or missing parent WhatsApp phone number.';
+  } else if (activeProvider === 'meta') {
+    if (!waConfig.phoneNumberId || !waConfig.accessToken) {
+      deliveryStatus = 'failed';
+      errorMessage = 'Meta WhatsApp mode is selected, but Phone Number ID or Access Token is missing in Settings → WhatsApp & Automation.';
+    } else {
+      try {
+        const toDigits = phone.replace(/^\+/, '');
+        const endpoint = `https://graph.facebook.com/v21.0/${waConfig.phoneNumberId}/messages`;
+        const isPublicHttpsMedia = Boolean(absoluteMediaUrl && absoluteMediaUrl.startsWith('https://'));
+        const isImage = Boolean(params.mediaName && /\.(png|jpe?g|webp)$/i.test(params.mediaName));
 
-      let payload: Record<string, unknown>;
-      const isProactiveBroadcast = !['admission_bot', 'manual_reply'].includes(params.category);
+        let payload: Record<string, unknown>;
+        const isProactiveBroadcast = !['admission_bot', 'manual_reply'].includes(params.category);
 
-      if (waConfig.templateName && isProactiveBroadcast) {
-        const compactBody = (absoluteMediaUrl ? `${params.body} | Link: ${absoluteMediaUrl}` : params.body)
-          .replace(/[\r\n]+/g, ' | ')
-          .slice(0, 1000);
-        payload = {
-          messaging_product: 'whatsapp',
-          to: toDigits,
-          type: 'template',
-          template: {
-            name: waConfig.templateName,
-            language: { code: waConfig.templateLang || 'en' },
-            ...(waConfig.templateName === 'hello_world'
-              ? {}
-              : {
-                  components: [
-                    {
-                      type: 'body',
-                      parameters: [{ type: 'text', text: compactBody }],
-                    },
-                  ],
-                }),
-          },
-        };
-      } else if (isPublicHttpsMedia && absoluteMediaUrl) {
-        if (isImage) {
+        if (waConfig.templateName && isProactiveBroadcast) {
+          const compactBody = (absoluteMediaUrl ? `${params.body} | Link: ${absoluteMediaUrl}` : params.body)
+            .replace(/[\r\n]+/g, ' | ')
+            .slice(0, 1000);
           payload = {
             messaging_product: 'whatsapp',
             to: toDigits,
-            type: 'image',
-            image: { link: absoluteMediaUrl, caption: params.body.slice(0, 1024) },
-          };
-        } else {
-          payload = {
-            messaging_product: 'whatsapp',
-            to: toDigits,
-            type: 'document',
-            document: {
-              link: absoluteMediaUrl,
-              filename: params.mediaName || 'document.pdf',
-              caption: params.body.slice(0, 1024),
+            type: 'template',
+            template: {
+              name: waConfig.templateName,
+              language: { code: waConfig.templateLang || 'en' },
+              ...(waConfig.templateName === 'hello_world'
+                ? {}
+                : {
+                    components: [
+                      {
+                        type: 'body',
+                        parameters: [{ type: 'text', text: compactBody }],
+                      },
+                    ],
+                  }),
             },
           };
+        } else if (isPublicHttpsMedia && absoluteMediaUrl) {
+          if (isImage) {
+            payload = {
+              messaging_product: 'whatsapp',
+              to: toDigits,
+              type: 'image',
+              image: { link: absoluteMediaUrl, caption: params.body.slice(0, 1024) },
+            };
+          } else {
+            payload = {
+              messaging_product: 'whatsapp',
+              to: toDigits,
+              type: 'document',
+              document: {
+                link: absoluteMediaUrl,
+                filename: params.mediaName || 'document.pdf',
+                caption: params.body.slice(0, 1024),
+              },
+            };
+          }
+        } else {
+          const textWithLink = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
+          payload = {
+            messaging_product: 'whatsapp',
+            to: toDigits,
+            type: 'text',
+            text: { preview_url: true, body: textWithLink },
+          };
         }
-      } else {
-        const textWithLink = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
-        payload = {
-          messaging_product: 'whatsapp',
-          to: toDigits,
-          type: 'text',
-          text: { preview_url: true, body: textWithLink },
-        };
-      }
 
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${waConfig.accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${waConfig.accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
 
-      const data = (await response.json()) as any;
-      if (!response.ok) {
+        const data = (await response.json()) as any;
+        if (!response.ok) {
+          deliveryStatus = 'failed';
+          errorMessage = formatMetaError(data?.error?.code, data?.error?.message || `Meta API HTTP ${response.status}`);
+        } else {
+          deliveryStatus = 'sent';
+          providerMessageId = data?.messages?.[0]?.id || null;
+        }
+      } catch (err: any) {
         deliveryStatus = 'failed';
-        errorMessage = data?.error?.message || `Meta API HTTP ${response.status}`;
-      } else {
-        deliveryStatus = 'sent';
-        providerMessageId = data?.messages?.[0]?.id || null;
+        errorMessage = err?.message || 'Network error calling Meta Cloud API';
       }
-    } catch (err: any) {
-      deliveryStatus = 'failed';
-      errorMessage = err?.message || 'Network error calling Meta Cloud API';
     }
-  } else if (activeProvider === 'twilio' && waConfig.twilioSid && waConfig.twilioAuthToken && waConfig.twilioNumber) {
-    try {
-      const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${waConfig.twilioSid}/Messages.json`;
-      const bodyParams = new URLSearchParams();
-      const fromNormalized = normalizePhone(waConfig.twilioNumber);
-      const fromNumber = `whatsapp:${fromNormalized}`;
-      const fullBody = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
-      const safeBody = fullBody.length > 1580 ? `${fullBody.slice(0, 1575)}...` : fullBody;
-
-      bodyParams.set('From', fromNumber);
-      bodyParams.set('To', `whatsapp:${phone}`);
-      bodyParams.set('Body', safeBody);
-      if (absoluteMediaUrl && absoluteMediaUrl.startsWith('https://')) {
-        bodyParams.set('MediaUrl', absoluteMediaUrl);
-      }
-      if (baseUrl.startsWith('https://')) {
-        bodyParams.set('StatusCallback', `${baseUrl}/api/webhooks/whatsapp`);
-      }
-
-      const basicAuth = Buffer.from(`${waConfig.twilioSid}:${waConfig.twilioAuthToken}`).toString('base64');
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${basicAuth}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: bodyParams.toString(),
-      });
-
-      const data = (await response.json()) as any;
-      if (!response.ok) {
-        deliveryStatus = 'failed';
-        const codePrefix = data?.code ? `[Twilio ${data.code}] ` : '';
-        errorMessage = `${codePrefix}${data?.message || `Twilio HTTP ${response.status}`}`;
-      } else {
-        deliveryStatus = 'sent';
-        providerMessageId = data?.sid || null;
-      }
-    } catch (err: any) {
+  } else if (activeProvider === 'twilio') {
+    if (!waConfig.twilioSid || !waConfig.twilioAuthToken || !waConfig.twilioNumber) {
       deliveryStatus = 'failed';
-      errorMessage = err?.message || 'Network error calling Twilio API';
+      errorMessage = 'Twilio mode is selected, but Account SID, Auth Token, or WhatsApp Sender Number is missing in Settings → WhatsApp & Automation.';
+    } else {
+      try {
+        const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${waConfig.twilioSid}/Messages.json`;
+        const bodyParams = new URLSearchParams();
+        const fromNormalized = normalizePhone(waConfig.twilioNumber);
+        const fromNumber = `whatsapp:${fromNormalized}`;
+        const fullBody = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
+        const safeBody = fullBody.length > 1580 ? `${fullBody.slice(0, 1575)}...` : fullBody;
+
+        bodyParams.set('From', fromNumber);
+        bodyParams.set('To', `whatsapp:${phone}`);
+        bodyParams.set('Body', safeBody);
+        if (absoluteMediaUrl && absoluteMediaUrl.startsWith('https://')) {
+          bodyParams.set('MediaUrl', absoluteMediaUrl);
+        }
+        if (baseUrl.startsWith('https://')) {
+          bodyParams.set('StatusCallback', `${baseUrl}/api/webhooks/whatsapp`);
+        }
+
+        const basicAuth = Buffer.from(`${waConfig.twilioSid}:${waConfig.twilioAuthToken}`).toString('base64');
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${basicAuth}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: bodyParams.toString(),
+        });
+
+        const data = (await response.json()) as any;
+        if (!response.ok) {
+          deliveryStatus = 'failed';
+          errorMessage = formatTwilioError(data?.code, data?.message || `Twilio HTTP ${response.status}`);
+        } else {
+          deliveryStatus = 'sent';
+          providerMessageId = data?.sid || null;
+        }
+      } catch (err: any) {
+        deliveryStatus = 'failed';
+        errorMessage = err?.message || 'Network error calling Twilio API';
+      }
     }
   } else {
     activeProvider = 'simulator';

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, ExternalLink, Plus, Send, Trash2 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, formatDispatchResult } from '../lib/api';
 
 export const ResultsPage: React.FC = () => {
   const [results, setResults] = useState<any[]>([]);
@@ -66,11 +66,13 @@ export const ResultsPage: React.FC = () => {
         publishAndSend,
       });
       setTeacherRemarks('');
-      notify(
-        res.sent
-          ? 'Marks saved & personalized subject-wise report card sent to parent on WhatsApp!'
-          : 'Marks saved as draft.'
-      );
+      if (publishAndSend) {
+        const outcome = formatDispatchResult(res, 'Marks saved & personalized subject-wise report card sent to parent on WhatsApp!');
+        if (outcome.ok) notify(outcome.message);
+        else setError(outcome.message);
+      } else {
+        notify('Marks saved as draft.');
+      }
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to save marks.');
@@ -83,7 +85,9 @@ export const ResultsPage: React.FC = () => {
     setError(null);
     try {
       const res = await api.post('/api/results/bulk-publish', {});
-      notify(`Published & sent ${res.sentCount} pending marks cards on WhatsApp!`);
+      const outcome = formatDispatchResult(res, `Published & sent ${res.sentCount} pending marks card(s) on WhatsApp!`);
+      if (outcome.ok) notify(outcome.message);
+      else setError(outcome.message);
       await load();
     } catch (err: any) {
       setError(err?.message || 'Failed to bulk publish marks.');
@@ -292,9 +296,19 @@ export const ResultsPage: React.FC = () => {
                   </a>
                   <button
                     onClick={async () => {
-                      await api.post(`/api/results/${r.id}/send`);
-                      notify(`Sent ${r.student_name}'s marks card to ${r.parent_name} on WhatsApp!`);
-                      load();
+                      setError(null);
+                      try {
+                        const res = await api.post(`/api/results/${r.id}/send`);
+                        const outcome = formatDispatchResult(
+                          res,
+                          `Sent ${r.student_name}'s marks card to ${r.parent_name} on WhatsApp!`
+                        );
+                        if (outcome.ok) notify(outcome.message);
+                        else setError(outcome.message);
+                        await load();
+                      } catch (err: any) {
+                        setError(err?.message || 'Failed to send report card.');
+                      }
                     }}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[11px] font-semibold hover:bg-emerald-800 cursor-pointer"
                   >

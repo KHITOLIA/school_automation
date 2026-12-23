@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, CheckCircle2, CreditCard, Plus, Send } from 'lucide-react';
-import { api, formatINR } from '../lib/api';
+import { api, formatDispatchResult, formatINR } from '../lib/api';
 
 const FEE_STATUS_BADGE: Record<string, string> = {
   paid: 'bg-emerald-100 text-emerald-800',
@@ -17,6 +17,7 @@ export const FeesPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [showCreate, setShowCreate] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     mode: 'single',
@@ -52,45 +53,78 @@ export const FeesPage: React.FC = () => {
   }, [statusFilter]);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await api.post('/api/fees', {
-      mode: form.mode,
-      studentId: form.mode === 'single' ? Number(form.studentId) : undefined,
-      classId: form.mode === 'class' ? Number(form.classId) : undefined,
-      feeTitle: form.feeTitle,
-      amountDue: form.amountDue ? Number(form.amountDue) : undefined,
-      dueDate: form.dueDate,
-      sendReminderNow: form.sendReminderNow,
-    });
-    setShowCreate(false);
-    notify(`Created ${res.createdCount} fee invoice(s) & sent ${res.reminded} WhatsApp reminder(s)!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post('/api/fees', {
+        mode: form.mode,
+        studentId: form.mode === 'single' ? Number(form.studentId) : undefined,
+        classId: form.mode === 'class' ? Number(form.classId) : undefined,
+        feeTitle: form.feeTitle,
+        amountDue: form.amountDue ? Number(form.amountDue) : undefined,
+        dueDate: form.dueDate,
+        sendReminderNow: form.sendReminderNow,
+      });
+      setShowCreate(false);
+      if (form.sendReminderNow) {
+        const outcome = formatDispatchResult(res, `Created ${res.createdCount} invoice(s) & sent ${res.reminded} WhatsApp reminder(s)!`);
+        if (outcome.ok) notify(outcome.message);
+        else setError(outcome.message);
+      } else {
+        notify(`Created ${res.createdCount} fee invoice(s)!`);
+      }
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to create fee invoice.');
+    }
   };
 
   const handleRecordPayment = async (inv: any) => {
-    await api.post(`/api/fees/${inv.id}/pay`, {
-      amount: inv.amount_due - inv.amount_paid,
-      paymentMethod: 'UPI',
-    });
-    notify(`Payment recorded for ${inv.student_name} & WhatsApp receipt sent!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post(`/api/fees/${inv.id}/pay`, {
+        amount: inv.amount_due - inv.amount_paid,
+        paymentMethod: 'UPI',
+      });
+      const outcome = formatDispatchResult(res, `Payment recorded for ${inv.student_name} & WhatsApp receipt sent!`);
+      if (outcome.ok) notify(outcome.message);
+      else setError(`Payment recorded in portal. ${outcome.message}`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to record payment.');
+    }
   };
 
   const handleRemindOne = async (inv: any) => {
-    await api.post(`/api/fees/${inv.id}/remind`);
-    notify(`Fee reminder sent to ${inv.parent_name} on WhatsApp!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post(`/api/fees/${inv.id}/remind`);
+      const outcome = formatDispatchResult(res, `Fee reminder sent to ${inv.parent_name} on WhatsApp!`);
+      if (outcome.ok) notify(outcome.message);
+      else setError(outcome.message);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to send fee reminder.');
+    }
   };
 
   const handleRemindAll = async () => {
-    const res = await api.post('/api/fees/remind-all-due');
-    notify(`Dispatched ${res.sentCount} automatic fee reminders on WhatsApp!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post('/api/fees/remind-all-due');
+      const outcome = formatDispatchResult(res, `Dispatched ${res.sentCount} automatic fee reminder(s) on WhatsApp!`);
+      if (outcome.ok) notify(outcome.message);
+      else setError(outcome.message);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to send fee reminders.');
+    }
   };
 
   return (
@@ -117,6 +151,12 @@ export const FeesPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">

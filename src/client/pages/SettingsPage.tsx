@@ -551,6 +551,9 @@ export const SettingsPage: React.FC = () => {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
                   />
                 </div>
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                  <strong>Important for Parent Testing (Twilio Sandbox):</strong> Every parent WhatsApp phone must send your Sandbox <strong>join &lt;keyword&gt;</strong> message to <strong>+1 415 523 8886</strong> first. Otherwise Twilio rejects homework/fee alerts to unjoined numbers (Error 63015).
+                </div>
               </div>
             )}
 

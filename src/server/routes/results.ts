@@ -3,7 +3,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
+import {
+  getPublicBaseUrl,
+  getWhatsAppConfig,
+  sendWhatsAppMessage,
+  summarizeDispatches,
+  type DispatchBatchSummary,
+} from '../services/whatsapp.js';
 
 const router = Router();
 
@@ -17,7 +23,8 @@ function calcGrade(pct: number): string {
   return 'F';
 }
 
-async function sendResultWhatsApp(resultId: number): Promise<boolean> {
+async function sendResultWhatsApp(resultId: number): Promise<DispatchBatchSummary & { found: boolean }> {
+  const waConfig = await getWhatsAppConfig();
   const row = await db.queryOne<any>(
     `SELECT r.*, s.full_name, s.admission_no, s.roll_no, s.parent_name, s.parent_whatsapp,
             c.name AS class_name, c.section AS class_section
@@ -27,7 +34,7 @@ async function sendResultWhatsApp(resultId: number): Promise<boolean> {
      WHERE r.id = $1`,
     [resultId]
   );
-  if (!row) return false;
+  if (!row) return { found: false, ...summarizeDispatches([], waConfig.provider) };
 
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const subjects: Array<{ subject: string; marksObtained: number; maxMarks: number; grade?: string }> =
@@ -57,7 +64,7 @@ async function sendResultWhatsApp(resultId: number): Promise<boolean> {
     .filter(Boolean)
     .join('\n');
 
-  await sendWhatsAppMessage({
+  const msg = await sendWhatsAppMessage({
     phone: row.parent_whatsapp,
     contactName: row.parent_name,
     category: 'marks',
@@ -65,10 +72,12 @@ async function sendResultWhatsApp(resultId: number): Promise<boolean> {
     studentId: row.student_id,
   });
 
-  await db.query(`UPDATE exam_results SET published = TRUE, whatsapp_sent = TRUE, sent_at = NOW() WHERE id = $1`, [
+  const summary = summarizeDispatches([msg], waConfig.provider);
+  await db.query(`UPDATE exam_results SET published = TRUE, whatsapp_sent = $1, sent_at = NOW() WHERE id = $2`, [
+    summary.sentCount > 0,
     resultId,
   ]);
-  return true;
+  return { found: true, ...summary };
 }
 
 router.get('/results', requireAuth, async (req, res) => {
@@ -178,25 +187,36 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
     );
 
     let sent = false;
+    let dispatch: DispatchBatchSummary = {
+      attempted: 0,
+      sentCount: 0,
+      simulatorCount: 0,
+      failedCount: 0,
+      provider: 'simulator',
+      errors: [],
+      warning: null,
+    };
     if (d.publishAndSend) {
-      sent = await sendResultWhatsApp(upserted.id);
+      const resDispatch = await sendResultWhatsApp(upserted.id);
+      dispatch = resDispatch;
+      sent = resDispatch.sentCount > 0;
       upserted.whatsapp_sent = sent;
       upserted.published = true;
     }
 
-    res.status(201).json({ result: upserted, sent });
+    res.status(201).json({ result: upserted, sent, ...dispatch });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to save marks' });
   }
 });
 
 router.post('/results/:id/send', requireAuth, requireRole('teacher'), async (req, res) => {
-  const ok = await sendResultWhatsApp(Number(req.params.id));
-  if (!ok) {
+  const dispatch = await sendResultWhatsApp(Number(req.params.id));
+  if (!dispatch.found) {
     res.status(404).json({ error: 'Result not found' });
     return;
   }
-  res.json({ ok: true });
+  res.json({ ok: dispatch.failedCount === 0, ...dispatch });
 });
 
 router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), async (req, res) => {
@@ -220,12 +240,20 @@ router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), async 
   );
 
   let sentCount = 0;
+  let simulatorCount = 0;
+  let failedCount = 0;
+  let lastWarning: string | null = null;
+  let provider = 'simulator';
   for (const r of pending.rows) {
-    const ok = await sendResultWhatsApp(r.id);
-    if (ok) sentCount++;
+    const d = await sendResultWhatsApp(r.id);
+    provider = d.provider;
+    sentCount += d.sentCount;
+    simulatorCount += d.simulatorCount;
+    failedCount += d.failedCount;
+    if (d.warning) lastWarning = d.warning;
   }
 
-  res.json({ ok: true, sentCount });
+  res.json({ ok: failedCount === 0, sentCount, simulatorCount, failedCount, provider, warning: lastWarning });
 });
 
 router.get('/public/report-card/:token', async (req, res) => {

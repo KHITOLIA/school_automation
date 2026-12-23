@@ -2,13 +2,21 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
+import {
+  getPublicBaseUrl,
+  getWhatsAppConfig,
+  sendWhatsAppMessage,
+  summarizeDispatches,
+  type DispatchBatchSummary,
+  type WhatsAppMessageRow,
+} from '../services/whatsapp.js';
 
 const router = Router();
 
-async function dispatchNoticeWhatsApp(noticeId: number): Promise<number> {
+async function dispatchNoticeWhatsApp(noticeId: number): Promise<DispatchBatchSummary> {
+  const waConfig = await getWhatsAppConfig();
   const notice = await db.queryOne<any>('SELECT * FROM notices_diary WHERE id = $1', [noticeId]);
-  if (!notice) return 0;
+  if (!notice) return summarizeDispatches([], waConfig.provider);
 
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const students =
@@ -34,7 +42,7 @@ async function dispatchNoticeWhatsApp(noticeId: number): Promise<number> {
     : null;
   const fullMediaUrl = mediaUrl ? `${getPublicBaseUrl()}${mediaUrl}` : null;
 
-  let count = 0;
+  const messages: WhatsAppMessageRow[] = [];
   for (const s of students.rows) {
     const body = [
       `*${catLabels[notice.category] || 'School Update'} — ${settings?.school_name || 'School'}*`,
@@ -48,28 +56,30 @@ async function dispatchNoticeWhatsApp(noticeId: number): Promise<number> {
       .filter(Boolean)
       .join('\n');
 
-    await sendWhatsAppMessage({
-      phone: s.parent_whatsapp,
-      contactName: s.parent_name,
-      category:
-        notice.category === 'daily_diary'
-          ? 'diary'
-          : notice.category === 'important_notice'
-            ? 'notice'
-            : notice.category,
-      body,
-      mediaUrl,
-      mediaName: notice.attachment_name,
-      studentId: s.id,
-    });
-    count++;
+    messages.push(
+      await sendWhatsAppMessage({
+        phone: s.parent_whatsapp,
+        contactName: s.parent_name,
+        category:
+          notice.category === 'daily_diary'
+            ? 'diary'
+            : notice.category === 'important_notice'
+              ? 'notice'
+              : notice.category,
+        body,
+        mediaUrl,
+        mediaName: notice.attachment_name,
+        studentId: s.id,
+      })
+    );
   }
 
+  const summary = summarizeDispatches(messages, waConfig.provider);
   await db.query(
     `UPDATE notices_diary SET status = 'sent', sent_at = NOW(), sent_count = sent_count + $1 WHERE id = $2`,
-    [count, noticeId]
+    [summary.sentCount, noticeId]
   );
-  return count;
+  return summary;
 }
 
 router.get('/notices', requireAuth, async (req, res) => {
@@ -131,22 +141,30 @@ router.post('/notices', requireAuth, requireRole('teacher'), async (req, res) =>
       ]
     );
 
-    let sentCount = 0;
+    let dispatch: DispatchBatchSummary = {
+      attempted: 0,
+      sentCount: 0,
+      simulatorCount: 0,
+      failedCount: 0,
+      provider: 'simulator',
+      errors: [],
+      warning: null,
+    };
     if (!isScheduled && d.sendNow !== false) {
-      sentCount = await dispatchNoticeWhatsApp(created.id);
+      dispatch = await dispatchNoticeWhatsApp(created.id);
       created.status = 'sent';
-      created.sent_count = sentCount;
+      created.sent_count = dispatch.sentCount;
     }
 
-    res.status(201).json({ notice: created, sentCount });
+    res.status(201).json({ notice: created, ...dispatch });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to create notice/diary' });
   }
 });
 
 router.post('/notices/:id/send-now', requireAuth, requireRole('teacher'), async (req, res) => {
-  const sentCount = await dispatchNoticeWhatsApp(Number(req.params.id));
-  res.json({ ok: true, sentCount });
+  const dispatch = await dispatchNoticeWhatsApp(Number(req.params.id));
+  res.json({ ok: dispatch.failedCount === 0, ...dispatch });
 });
 
 router.delete('/notices/:id', requireAuth, requireRole('teacher'), async (req, res) => {

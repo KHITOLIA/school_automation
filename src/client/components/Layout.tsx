@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -60,6 +60,19 @@ export const Layout: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [runningAuto, setRunningAuto] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [waStatus, setWaStatus] = useState<{
+    provider: string;
+    configured: boolean;
+    recentFailures?: Array<{ id: number; category: string; phone_last4: string; error_message: string }>;
+  } | null>(null);
+  const [hideFailureAlert, setHideFailureAlert] = useState(false);
+
+  useEffect(() => {
+    api
+      .get('/api/whatsapp/status')
+      .then((res) => setWaStatus(res))
+      .catch(() => {});
+  }, []);
 
   const handleLogout = () => {
     clearAuth();
@@ -178,10 +191,21 @@ export const Layout: React.FC = () => {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-600 bg-emerald-50 border border-emerald-200/80 px-3 py-1.5 rounded-full">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>24×7 WhatsApp Automation Active</span>
-            </div>
+            {waStatus?.configured && waStatus?.provider !== 'simulator' ? (
+              <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-600 bg-emerald-50 border border-emerald-200/80 px-3 py-1.5 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Live WhatsApp Active ({waStatus.provider.toUpperCase()})</span>
+              </div>
+            ) : (
+              <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span>
+                  {waStatus?.provider && waStatus.provider !== 'simulator'
+                    ? `${waStatus.provider.toUpperCase()} Incomplete — Check Settings`
+                    : 'WhatsApp Simulator Mode (Connect API in Settings)'}
+                </span>
+              </div>
+            )}
           </div>
 
           {(user?.role === 'admin' || user?.role === 'accounts') && (
@@ -202,6 +226,18 @@ export const Layout: React.FC = () => {
           <div className="mx-4 lg:mx-8 mt-4 px-4 py-3 rounded-xl bg-emerald-900 text-emerald-50 text-xs font-medium flex items-center justify-between shadow-sm">
             <span>{toast}</span>
             <button onClick={() => setToast(null)} className="text-emerald-300 hover:text-white ml-4">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {!hideFailureAlert && waStatus?.recentFailures && waStatus.recentFailures.length > 0 && (
+          <div className="mx-4 lg:mx-8 mt-4 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-medium flex items-center justify-between gap-3">
+            <span>
+              ⚠️ <strong>Recent WhatsApp Delivery Failed</strong> (to *{waStatus.recentFailures[0].phone_last4}):{' '}
+              {waStatus.recentFailures[0].error_message || 'Check School & API Setup / Twilio Sandbox join status.'}
+            </span>
+            <button onClick={() => setHideFailureAlert(true)} className="text-rose-500 hover:text-rose-800 shrink-0 cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </div>
