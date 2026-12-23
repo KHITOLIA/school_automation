@@ -42,6 +42,7 @@ export async function runMigrations(): Promise<void> {
       twilio_account_sid TEXT,
       twilio_auth_token TEXT,
       twilio_whatsapp_number TEXT,
+      twilio_content_sid TEXT,
       gemini_api_key TEXT,
       auto_exam_reminder_days JSONB NOT NULL DEFAULT '[7, 2, 0]'::jsonb,
       auto_fee_reminder_days_before INTEGER NOT NULL DEFAULT 3,
@@ -252,5 +253,6 @@ export async function runMigrations(): Promise<void> {
 
     ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_name TEXT;
     ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_lang TEXT NOT NULL DEFAULT 'en';
+    ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS twilio_content_sid TEXT;
   `);
 }

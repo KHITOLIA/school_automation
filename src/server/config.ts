@@ -16,6 +16,7 @@ export const config = {
     twilioSid: (process.env.TWILIO_ACCOUNT_SID || '').trim(),
     twilioAuthToken: (process.env.TWILIO_AUTH_TOKEN || '').trim(),
     twilioNumber: (process.env.TWILIO_WHATSAPP_NUMBER || '').trim(),
+    twilioContentSid: (process.env.TWILIO_CONTENT_SID || '').trim(),
   },
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
 };

@@ -61,6 +61,7 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         scheduler_enabled = COALESCE($29, scheduler_enabled),
         whatsapp_template_name = COALESCE($30, whatsapp_template_name),
         whatsapp_template_lang = COALESCE($31, whatsapp_template_lang),
+        twilio_content_sid = COALESCE($32, twilio_content_sid),
         updated_at = NOW()
       WHERE id = 1
       RETURNING *`,
@@ -96,6 +97,7 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         typeof s.scheduler_enabled === 'boolean' ? s.scheduler_enabled : null,
         s.whatsapp_template_name ?? null,
         s.whatsapp_template_lang ?? null,
+        typeof s.twilio_content_sid === 'string' ? s.twilio_content_sid.trim() : null,
       ]
     );
     res.json({ settings: updated });

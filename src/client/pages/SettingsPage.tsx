@@ -10,6 +10,7 @@ export const SettingsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'teacher', subjects: '' });
   const [testPhone, setTestPhone] = useState('+919876543210');
@@ -33,16 +34,20 @@ export const SettingsPage: React.FC = () => {
   }, []);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setSaving(true);
     try {
       await api.put('/api/settings', settings);
       notify('Settings saved! WhatsApp bot & automated reminders updated immediately.');
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save settings.');
     } finally {
       setSaving(false);
     }
@@ -56,10 +61,15 @@ export const SettingsPage: React.FC = () => {
 
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post('/api/auth/users', newUser);
-    setNewUser({ name: '', email: '', password: '', role: 'teacher', subjects: '' });
-    notify('Staff member account created.');
-    load();
+    setError(null);
+    try {
+      await api.post('/api/auth/users', newUser);
+      setNewUser({ name: '', email: '', password: '', role: 'teacher', subjects: '' });
+      notify('Staff member account created.');
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not create staff account.');
+    }
   };
 
   if (!settings) {
@@ -103,6 +113,12 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
@@ -547,12 +563,34 @@ export const SettingsPage: React.FC = () => {
                   <input
                     value={settings.twilio_whatsapp_number || ''}
                     onChange={(e) => setSettings({ ...settings, twilio_whatsapp_number: e.target.value })}
-                    placeholder="+14155238886"
+                    placeholder="+14155238886 or your approved Twilio WhatsApp Sender"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
                   />
                 </div>
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-                  <strong>Important for Parent Testing (Twilio Sandbox):</strong> Every parent WhatsApp phone must send your Sandbox <strong>join &lt;keyword&gt;</strong> message to <strong>+1 415 523 8886</strong> first. Otherwise Twilio rejects homework/fee alerts to unjoined numbers (Error 63015).
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Twilio Content Template SID (Required for Production Outside 24h Window)
+                  </label>
+                  <input
+                    value={settings.twilio_content_sid || ''}
+                    onChange={(e) => setSettings({ ...settings, twilio_content_sid: e.target.value })}
+                    placeholder="HXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (Leave blank only for 24h session / Sandbox)"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    In Twilio Console → <strong>Content Template Builder</strong>, create one Utility WhatsApp template with body{' '}
+                    <code className="bg-slate-200/70 px-1 rounded">{'{{1}}'}</code>, get WhatsApp approval, and paste its{' '}
+                    <code className="bg-slate-200/70 px-1 rounded">HX...</code> SID here.
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed space-y-1">
+                  <div>
+                    <strong>Production (Your Own / School Number — Zero Parent Action):</strong> Any number entered above must first be registered &amp; approved under{' '}
+                    <strong>Twilio Console → Messaging → Senders → WhatsApp Senders</strong> (linked to Meta Business). Once approved, parents do NOT need to send any join code.
+                  </div>
+                  <div>
+                    <strong>Sandbox Testing Only (+14155238886):</strong> Every test parent phone must send your Sandbox <strong>join &lt;keyword&gt;</strong> message to <strong>+1 415 523 8886</strong> first (otherwise Twilio returns Error 63015).
+                  </div>
                 </div>
               </div>
             )}
@@ -686,12 +724,15 @@ export const SettingsPage: React.FC = () => {
                   <p>4. Save and click <strong>Test Now</strong> above!</p>
                 </div>
               ) : (
-                <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                  <div className="font-bold text-emerald-300">Easy Twilio WhatsApp Setup (No Meta Confusion):</div>
-                  <p>1. Sign up free at <strong>twilio.com/try-twilio</strong> and open <strong>Messaging → Try it out → Send a WhatsApp message</strong>.</p>
-                  <p>2. From your own WhatsApp phone, send the shown <strong>join &lt;code&gt;</strong> message to <strong>+1 415 523 8886</strong>.</p>
-                  <p>3. In Twilio <strong>Sandbox Settings</strong>, paste the Webhook URL above under <strong>"When a message comes in"</strong> (POST) and save.</p>
-                  <p>4. Copy <strong>Account SID</strong> &amp; <strong>Auth Token</strong> from Twilio Console Home, select <strong>Twilio WhatsApp API</strong> on the left, click <strong>Use Sandbox (+14155238886)</strong>, save, and click <strong>Test Now</strong>!</p>
+                <div className="text-xs text-slate-300 space-y-2.5 leading-relaxed">
+                  <div className="font-bold text-emerald-300">Twilio Paid Production Setup (Zero Parent Join Needed):</div>
+                  <p>1. Upgrade your Twilio account and open <strong>Messaging → Senders → WhatsApp Senders</strong>.</p>
+                  <p>2. Click <strong>New WhatsApp Sender</strong> to connect your own/school phone number (or a Twilio number) with Meta Business verification.</p>
+                  <p>3. Create one WhatsApp Utility template in <strong>Content Template Builder</strong> with body <code className="text-amber-300">{'{{1}}'}</code>, submit for approval, and paste its <code className="text-amber-300">HX...</code> SID into <strong>Twilio Content Template SID</strong>.</p>
+                  <p>4. Paste the Webhook URL above under your WhatsApp Sender&apos;s <strong>Incoming Message URL (POST)</strong>, enter Account SID + Auth Token + Sender Number, Save, and click <strong>Test Now</strong>!</p>
+                  <div className="pt-1 border-t border-slate-800 text-[11px] text-slate-400">
+                    <strong className="text-slate-200">Sandbox Quick Test:</strong> For temporary free testing, use <strong>+14155238886</strong> and send <strong>join &lt;code&gt;</strong> from each test phone to +1 415 523 8886.
+                  </div>
                 </div>
               )}
             </div>

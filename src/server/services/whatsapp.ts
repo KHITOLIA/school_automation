@@ -50,9 +50,12 @@ export function formatTwilioError(code?: string | number | null, rawMessage?: st
   const c = code !== undefined && code !== null ? String(code).trim() : '';
   const msg = (rawMessage || '').trim();
   const hints: Record<string, string> = {
-    '63007': "Invalid Twilio WhatsApp From number. In Settings, click 'Use Sandbox (+14155238886)' or use a Twilio WhatsApp-approved sender.",
-    '63015': "Parent WhatsApp number has NOT joined Twilio Sandbox yet. Ask the parent to send your Sandbox 'join <keyword>' message to +1 415 523 8886 on WhatsApp first.",
-    '63016': 'Outside 24-hour WhatsApp session window. Ask the parent to message your WhatsApp number once or use an approved Twilio WhatsApp template.',
+    '63007': "Invalid Twilio WhatsApp From number. Register your own/school number under Twilio Console → Messaging → Senders → WhatsApp Senders, or click 'Use Sandbox (+14155238886)' for testing.",
+    '63015': "Parent WhatsApp number has NOT joined Twilio Sandbox yet. Ask the parent to send your Sandbox 'join <keyword>' message to +1 415 523 8886 on WhatsApp, OR use an approved Twilio Production WhatsApp Sender.",
+    '63016': 'Outside 24-hour WhatsApp session window. Add an approved Twilio Content Template SID (HX...) in School & API Setup → WhatsApp & Automation, or ask the parent to reply once on WhatsApp.',
+    '63027': '[Template] Twilio Content Template parameter mismatch — verify your template uses {{1}} and is WhatsApp-approved.',
+    '63028': '[Template] Twilio Content Template format error — verify variable count ({{1}}) and approved status in Twilio Content Template Builder.',
+    '21656': 'Invalid ContentVariables JSON for Twilio Content Template.',
     '20003': 'Invalid Twilio Account SID or Auth Token. Re-check credentials in School & API Setup.',
     '21211': 'Invalid recipient WhatsApp number format. Include country code (e.g. +919876543210).',
     '63003': 'Invalid recipient WhatsApp number format. Include country code (e.g. +919876543210).',
@@ -158,10 +161,11 @@ export async function getWhatsAppConfig() {
     twilio_account_sid: string | null;
     twilio_auth_token: string | null;
     twilio_whatsapp_number: string | null;
+    twilio_content_sid: string | null;
   }>(
     `SELECT whatsapp_provider, whatsapp_verify_token, whatsapp_phone_number_id, whatsapp_access_token,
             whatsapp_template_name, whatsapp_template_lang,
-            twilio_account_sid, twilio_auth_token, twilio_whatsapp_number
+            twilio_account_sid, twilio_auth_token, twilio_whatsapp_number, twilio_content_sid
      FROM school_settings WHERE id = 1`
   );
 
@@ -176,6 +180,7 @@ export async function getWhatsAppConfig() {
     twilioSid: (config.whatsapp.twilioSid || row?.twilio_account_sid || '').trim(),
     twilioAuthToken: (config.whatsapp.twilioAuthToken || row?.twilio_auth_token || '').trim(),
     twilioNumber: (config.whatsapp.twilioNumber || row?.twilio_whatsapp_number || '').trim(),
+    twilioContentSid: (config.whatsapp.twilioContentSid || row?.twilio_content_sid || '').trim(),
   };
 }
 
@@ -297,14 +302,29 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
         const fromNormalized = normalizePhone(waConfig.twilioNumber);
         const fromNumber = `whatsapp:${fromNormalized}`;
         const fullBody = absoluteMediaUrl ? `${params.body}\n\nAttachment: ${absoluteMediaUrl}` : params.body;
-        const safeBody = fullBody.length > 1580 ? `${fullBody.slice(0, 1575)}...` : fullBody;
+        const isProactiveBroadcast = !['admission_bot', 'manual_reply'].includes(params.category);
+        const useContentTemplate = Boolean(waConfig.twilioContentSid && isProactiveBroadcast);
 
         bodyParams.set('From', fromNumber);
         bodyParams.set('To', `whatsapp:${phone}`);
-        bodyParams.set('Body', safeBody);
-        if (absoluteMediaUrl && absoluteMediaUrl.startsWith('https://')) {
-          bodyParams.set('MediaUrl', absoluteMediaUrl);
+
+        if (useContentTemplate) {
+          // Twilio requires omitting Body/MediaUrl when ContentSid is provided.
+          const compactBody = fullBody
+            .replace(/[\r\n\t]+/g, ' | ')
+            .replace(/ {2,}/g, ' ')
+            .trim()
+            .slice(0, 1000);
+          bodyParams.set('ContentSid', waConfig.twilioContentSid);
+          bodyParams.set('ContentVariables', JSON.stringify({ '1': compactBody }));
+        } else {
+          const safeBody = fullBody.length > 1580 ? `${fullBody.slice(0, 1575)}...` : fullBody;
+          bodyParams.set('Body', safeBody);
+          if (absoluteMediaUrl && absoluteMediaUrl.startsWith('https://')) {
+            bodyParams.set('MediaUrl', absoluteMediaUrl);
+          }
         }
+
         if (baseUrl.startsWith('https://')) {
           bodyParams.set('StatusCallback', `${baseUrl}/api/webhooks/whatsapp`);
         }
