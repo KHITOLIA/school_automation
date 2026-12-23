@@ -16,6 +16,8 @@ export const NoticesDiaryPage: React.FC = () => {
   const [classes, setClasses] = useState<any[]>([]);
   const [filter, setFilter] = useState('all');
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
     category: 'daily_diary',
@@ -30,14 +32,18 @@ export const NoticesDiaryPage: React.FC = () => {
   const [attachment, setAttachment] = useState<{ id: string; name: string } | null>(null);
 
   const load = async () => {
-    const [nRes, cRes] = await Promise.all([
-      api.get(`/api/notices?category=${filter}`),
-      api.get('/api/classes'),
-    ]);
-    setNotices(nRes.notices || []);
-    setClasses(cRes.classes || []);
-    if (!form.classId && cRes.classes?.length) {
-      setForm((p) => ({ ...p, classId: String(cRes.classes[0].id) }));
+    try {
+      const [nRes, cRes] = await Promise.all([
+        api.get(`/api/notices?category=${filter}`),
+        api.get('/api/classes'),
+      ]);
+      setNotices(nRes.notices || []);
+      setClasses(cRes.classes || []);
+      if (cRes.classes?.length) {
+        setForm((p) => (p.classId ? p : { ...p, classId: String(cRes.classes[0].id) }));
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load notices');
     }
   };
 
@@ -46,33 +52,46 @@ export const NoticesDiaryPage: React.FC = () => {
   }, [filter]);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await api.post('/api/notices', {
-      category: form.category,
-      title: form.title,
-      content: form.content,
-      targetType: form.targetType,
-      classId: form.targetType === 'class' ? Number(form.classId) : null,
-      eventDate: form.eventDate || null,
-      attachmentFileId: attachment?.id || null,
-      attachmentName: attachment?.name || null,
-      sendNow: form.sendNow,
-      scheduledFor: !form.sendNow && form.scheduledFor ? new Date(form.scheduledFor).toISOString() : null,
-    });
+    setError(null);
+    if (form.targetType === 'class' && !form.classId) {
+      setError('Please create and select a class first, or choose "Entire School".');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await api.post('/api/notices', {
+        category: form.category,
+        title: form.title,
+        content: form.content,
+        targetType: form.targetType,
+        classId: form.targetType === 'class' ? Number(form.classId) : null,
+        eventDate: form.eventDate || null,
+        attachmentFileId: attachment?.id || null,
+        attachmentName: attachment?.name || null,
+        sendNow: form.sendNow,
+        scheduledFor: !form.sendNow && form.scheduledFor ? new Date(form.scheduledFor).toISOString() : null,
+      });
 
-    setForm((p) => ({ ...p, title: '', content: '', eventDate: '', scheduledFor: '' }));
-    setAttachment(null);
-    notify(
-      form.sendNow
-        ? `Dispatched to ${res.sentCount} parents on WhatsApp!`
-        : 'Scheduled for automatic WhatsApp delivery!'
-    );
-    load();
+      setForm((p) => ({ ...p, title: '', content: '', eventDate: '', scheduledFor: '' }));
+      setAttachment(null);
+      notify(
+        form.sendNow
+          ? `Dispatched to ${res.sentCount} parents on WhatsApp!`
+          : 'Scheduled for automatic WhatsApp delivery!'
+      );
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save notice.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -83,6 +102,12 @@ export const NoticesDiaryPage: React.FC = () => {
           Broadcast immediately or schedule future announcements to reach every parent on WhatsApp without missed circulars.
         </p>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
@@ -198,10 +223,11 @@ export const NoticesDiaryPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={saving}
+            className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
             <Send className="w-3.5 h-3.5" />
-            {form.sendNow ? 'Broadcast on WhatsApp' : 'Schedule Dispatch'}
+            {saving ? 'Saving...' : form.sendNow ? 'Broadcast on WhatsApp' : 'Schedule Dispatch'}
           </button>
         </form>
 

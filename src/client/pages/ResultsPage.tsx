@@ -17,13 +17,19 @@ export const ResultsPage: React.FC = () => {
   const [teacherRemarks, setTeacherRemarks] = useState('');
   const [publishAndSend, setPublishAndSend] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const [rRes, sRes] = await Promise.all([api.get('/api/results'), api.get('/api/students')]);
-    setResults(rRes.results || []);
-    setStudents(sRes.students || []);
-    if (!studentId && sRes.students?.length) {
-      setStudentId(String(sRes.students[0].id));
+    try {
+      const [rRes, sRes] = await Promise.all([api.get('/api/results'), api.get('/api/students')]);
+      setResults(rRes.results || []);
+      setStudents(sRes.students || []);
+      if (sRes.students?.length) {
+        setStudentId((prev) => prev || String(sRes.students[0].id));
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load results');
     }
   };
 
@@ -32,38 +38,56 @@ export const ResultsPage: React.FC = () => {
   }, []);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
 
   const handleSaveMarks = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await api.post('/api/results', {
-      examCycle,
-      studentId: Number(studentId),
-      subjects: subjects.map((s) => ({
-        subject: s.subject,
-        marksObtained: Number(s.marksObtained),
-        maxMarks: Number(s.maxMarks),
-      })),
-      rankInClass: rankInClass ? Number(rankInClass) : null,
-      attendancePct: attendancePct ? Number(attendancePct) : null,
-      teacherRemarks,
-      publishAndSend,
-    });
-    setTeacherRemarks('');
-    notify(
-      res.sent
-        ? 'Marks saved & personalized subject-wise report card sent to parent on WhatsApp!'
-        : 'Marks saved as draft.'
-    );
-    load();
+    setError(null);
+    if (!studentId) {
+      setError('Please add and select a student first before entering marks.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await api.post('/api/results', {
+        examCycle,
+        studentId: Number(studentId),
+        subjects: subjects.map((s) => ({
+          subject: s.subject,
+          marksObtained: Number(s.marksObtained),
+          maxMarks: Number(s.maxMarks),
+        })),
+        rankInClass: rankInClass ? Number(rankInClass) : null,
+        attendancePct: attendancePct ? Number(attendancePct) : null,
+        teacherRemarks,
+        publishAndSend,
+      });
+      setTeacherRemarks('');
+      notify(
+        res.sent
+          ? 'Marks saved & personalized subject-wise report card sent to parent on WhatsApp!'
+          : 'Marks saved as draft.'
+      );
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save marks.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleBulkPublish = async () => {
-    const res = await api.post('/api/results/bulk-publish', {});
-    notify(`Published & sent ${res.sentCount} pending marks cards on WhatsApp!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post('/api/results/bulk-publish', {});
+      notify(`Published & sent ${res.sentCount} pending marks cards on WhatsApp!`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to bulk publish marks.');
+    }
   };
 
   const totalObt = subjects.reduce((a, b) => a + Number(b.marksObtained || 0), 0);
@@ -87,6 +111,12 @@ export const ResultsPage: React.FC = () => {
           Publish & Send All Pending
         </button>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
@@ -224,9 +254,10 @@ export const ResultsPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+            disabled={saving || !studentId}
+            className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
           >
-            Save Marks & Report Card
+            {saving ? 'Saving...' : 'Save Marks & Report Card'}
           </button>
         </form>
 

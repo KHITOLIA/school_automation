@@ -17,17 +17,17 @@ router.get('/classes', requireAuth, async (_req, res) => {
   res.json({ classes: result.rows });
 });
 
-router.post('/classes', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/classes', requireAuth, requireRole('teacher', 'admission'), async (req, res) => {
   try {
     const schema = z.object({
-      name: z.string().min(1),
-      section: z.string().min(1).default('A'),
-      classTeacherName: z.string().optional(),
-      displayOrder: z.number().int().optional(),
+      name: z.string().trim().min(1, 'Class name is required'),
+      section: z.string().trim().min(1, 'Section is required').default('A'),
+      classTeacherName: z.string().trim().optional().nullable(),
+      displayOrder: z.coerce.number().int().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid class payload' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid class payload' });
       return;
     }
 
@@ -35,10 +35,14 @@ router.post('/classes', requireAuth, requireRole('admission'), async (req, res) 
       `INSERT INTO classes (name, section, class_teacher_name, display_order)
        VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [parsed.data.name.trim(), parsed.data.section.trim(), parsed.data.classTeacherName || null, parsed.data.displayOrder ?? 10]
+      [parsed.data.name, parsed.data.section, parsed.data.classTeacherName || null, parsed.data.displayOrder ?? 10]
     );
     res.status(201).json({ classItem: created });
   } catch (err: any) {
+    if (err?.code === '23505' || String(err?.message).toLowerCase().includes('unique')) {
+      res.status(409).json({ error: `Class "${req.body?.name}" (${req.body?.section || 'A'}) already exists.` });
+      return;
+    }
     res.status(500).json({ error: err?.message || 'Failed to create class' });
   }
 });
@@ -74,25 +78,28 @@ router.get('/students', requireAuth, async (req, res) => {
 });
 
 const studentSchema = z.object({
-  admissionNo: z.string().min(1),
-  rollNo: z.string().optional(),
-  fullName: z.string().min(2),
-  classId: z.number().int().positive(),
-  parentName: z.string().min(2),
-  parentWhatsapp: z.string().min(8),
-  secondaryPhone: z.string().optional(),
-  parentEmail: z.string().optional(),
+  admissionNo: z.string().trim().min(1, 'Admission No is required'),
+  rollNo: z.string().trim().nullish(),
+  fullName: z.string().trim().min(2, 'Student name must be at least 2 characters'),
+  classId: z.coerce.number().int().positive('Please select a class first'),
+  parentName: z.string().trim().min(2, 'Parent name must be at least 2 characters'),
+  parentWhatsapp: z.string().trim().min(8, 'Enter a valid parent WhatsApp number (min 8 digits)'),
+  secondaryPhone: z.string().trim().nullish(),
+  parentEmail: z.string().trim().nullish(),
   transportOpted: z.boolean().optional(),
-  transportRoute: z.string().optional(),
-  monthlyFeeAmount: z.number().int().nonnegative().optional(),
+  transportRoute: z.string().trim().nullish(),
+  monthlyFeeAmount: z.coerce.number().int().nonnegative('Monthly fee cannot be negative').optional(),
   status: z.enum(['active', 'inactive', 'alumni']).optional(),
 });
 
-router.post('/students', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/students', requireAuth, requireRole('teacher', 'admission'), async (req, res) => {
   try {
     const parsed = studentSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid student fields', details: parsed.error.flatten() });
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid student fields',
+        details: parsed.error.flatten(),
+      });
       return;
     }
     const d = parsed.data;
@@ -103,11 +110,11 @@ router.post('/students', requireAuth, requireRole('admission'), async (req, res)
       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       RETURNING *`,
       [
-        d.admissionNo.trim(),
+        d.admissionNo,
         d.rollNo || null,
-        d.fullName.trim(),
+        d.fullName,
         d.classId,
-        d.parentName.trim(),
+        d.parentName,
         normalizePhone(d.parentWhatsapp),
         d.secondaryPhone ? normalizePhone(d.secondaryPhone) : null,
         d.parentEmail || null,
@@ -119,11 +126,19 @@ router.post('/students', requireAuth, requireRole('admission'), async (req, res)
     );
     res.status(201).json({ student: created });
   } catch (err: any) {
+    if (err?.code === '23505' || String(err?.message).toLowerCase().includes('unique')) {
+      res.status(409).json({ error: `A student with Admission No "${req.body?.admissionNo}" already exists.` });
+      return;
+    }
+    if (err?.code === '23503') {
+      res.status(400).json({ error: 'Selected class was not found. Please create a class first.' });
+      return;
+    }
     res.status(500).json({ error: err?.message || 'Could not add student' });
   }
 });
 
-router.put('/students/:id', requireAuth, requireRole('admission'), async (req, res) => {
+router.put('/students/:id', requireAuth, requireRole('teacher', 'admission'), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const d = req.body;
@@ -161,7 +176,7 @@ router.put('/students/:id', requireAuth, requireRole('admission'), async (req, r
   }
 });
 
-router.delete('/students/:id', requireAuth, requireRole('admission'), async (req, res) => {
+router.delete('/students/:id', requireAuth, requireRole('teacher', 'admission'), async (req, res) => {
   await db.query('DELETE FROM students WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });
@@ -177,7 +192,7 @@ router.get('/students/sample-csv', (_req, res) => {
   res.send(csv);
 });
 
-router.post('/students/import-csv', requireAuth, requireRole('admission'), async (req, res) => {
+router.post('/students/import-csv', requireAuth, requireRole('teacher', 'admission'), async (req, res) => {
   try {
     const csvText = String(req.body.csvText || '').trim();
     if (!csvText) {
@@ -240,6 +255,11 @@ router.post('/students/import-csv', requireAuth, requireRole('admission'), async
         ]
       );
       imported++;
+    }
+
+    if (imported === 0) {
+      res.status(400).json({ error: 'No valid student rows found. Ensure full_name, parent_whatsapp, and class_name are filled.' });
+      return;
     }
 
     res.json({ imported });

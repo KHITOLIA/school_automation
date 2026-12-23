@@ -9,6 +9,9 @@ export const ExamsPage: React.FC = () => {
   const [exams, setExams] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [savingExam, setSavingExam] = useState(false);
+  const [savingSheet, setSavingSheet] = useState(false);
 
   const [examForm, setExamForm] = useState({
     examName: 'Half-Yearly Examination',
@@ -34,18 +37,22 @@ export const ExamsPage: React.FC = () => {
   const [sheetFile, setSheetFile] = useState<{ id: string; name: string } | null>(null);
 
   const load = async () => {
-    const [cRes, eRes, mRes] = await Promise.all([
-      api.get('/api/classes'),
-      api.get('/api/exams'),
-      api.get('/api/materials'),
-    ]);
-    setClasses(cRes.classes || []);
-    setExams(eRes.exams || []);
-    setMaterials(mRes.materials || []);
-    if (!examForm.classId && cRes.classes?.length) {
-      const firstId = String(cRes.classes[0].id);
-      setExamForm((p) => ({ ...p, classId: firstId }));
-      setSheetForm((p) => ({ ...p, classId: firstId }));
+    try {
+      const [cRes, eRes, mRes] = await Promise.all([
+        api.get('/api/classes'),
+        api.get('/api/exams'),
+        api.get('/api/materials'),
+      ]);
+      setClasses(cRes.classes || []);
+      setExams(eRes.exams || []);
+      setMaterials(mRes.materials || []);
+      if (cRes.classes?.length) {
+        const firstId = String(cRes.classes[0].id);
+        setExamForm((p) => (p.classId ? p : { ...p, classId: firstId }));
+        setSheetForm((p) => (p.classId ? p : { ...p, classId: firstId }));
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load exams');
     }
   };
 
@@ -54,55 +61,90 @@ export const ExamsPage: React.FC = () => {
   }, []);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
 
   const handleAddExam = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await api.post('/api/exams', {
-      ...examForm,
-      classId: Number(examForm.classId),
-      maxMarks: Number(examForm.maxMarks),
-      passingMarks: Number(examForm.passingMarks),
-    });
-    setExamForm((p) => ({ ...p, syllabus: '' }));
-    notify(
-      examForm.sendNow
-        ? `Exam scheduled & syllabus alert sent to ${res.sentCount} parents on WhatsApp!`
-        : 'Exam scheduled for automatic reminders.'
-    );
-    load();
+    setError(null);
+    if (!examForm.classId) {
+      setError('Please create and select a class first before scheduling an exam.');
+      return;
+    }
+    setSavingExam(true);
+    try {
+      const res = await api.post('/api/exams', {
+        ...examForm,
+        classId: Number(examForm.classId),
+        maxMarks: Number(examForm.maxMarks),
+        passingMarks: Number(examForm.passingMarks),
+      });
+      setExamForm((p) => ({ ...p, syllabus: '' }));
+      notify(
+        examForm.sendNow
+          ? `Exam scheduled & syllabus alert sent to ${res.sentCount} parents on WhatsApp!`
+          : 'Exam scheduled for automatic reminders.'
+      );
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to schedule exam.');
+    } finally {
+      setSavingExam(false);
+    }
   };
 
   const handleRemindExam = async (id: number) => {
-    const res = await api.post(`/api/exams/${id}/remind`);
-    notify(`Exam date & syllabus reminder sent to ${res.sentCount} parents on WhatsApp!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post(`/api/exams/${id}/remind`);
+      notify(`Exam date & syllabus reminder sent to ${res.sentCount} parents on WhatsApp!`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to send exam reminder.');
+    }
   };
 
   const handleAddMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await api.post('/api/materials', {
-      ...sheetForm,
-      classId: Number(sheetForm.classId),
-      fileId: sheetFile?.id || null,
-      fileName: sheetFile?.name || null,
-    });
-    setSheetForm((p) => ({ ...p, title: '', description: '' }));
-    setSheetFile(null);
-    notify(
-      sheetForm.autoShare
-        ? `Sheet uploaded & shared on WhatsApp with ${res.sentCount} parents!`
-        : 'Sheet saved.'
-    );
-    load();
+    setError(null);
+    if (!sheetForm.classId) {
+      setError('Please create and select a class first before uploading a sheet.');
+      return;
+    }
+    setSavingSheet(true);
+    try {
+      const res = await api.post('/api/materials', {
+        ...sheetForm,
+        classId: Number(sheetForm.classId),
+        fileId: sheetFile?.id || null,
+        fileName: sheetFile?.name || null,
+      });
+      setSheetForm((p) => ({ ...p, title: '', description: '' }));
+      setSheetFile(null);
+      notify(
+        sheetForm.autoShare
+          ? `Sheet uploaded & shared on WhatsApp with ${res.sentCount} parents!`
+          : 'Sheet saved.'
+      );
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to upload sheet.');
+    } finally {
+      setSavingSheet(false);
+    }
   };
 
   const handleShareMaterial = async (id: number) => {
-    const res = await api.post(`/api/materials/${id}/share`);
-    notify(`Shared worksheet/exam sheet to ${res.sentCount} parents on WhatsApp!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post(`/api/materials/${id}/share`);
+      notify(`Shared worksheet/exam sheet to ${res.sentCount} parents on WhatsApp!`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to share sheet.');
+    }
   };
 
   return (
@@ -134,6 +176,12 @@ export const ExamsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
@@ -237,9 +285,10 @@ export const ExamsPage: React.FC = () => {
             </label>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+              disabled={savingExam || !examForm.classId}
+              className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
             >
-              Save Exam Schedule
+              {savingExam ? 'Saving...' : 'Save Exam Schedule'}
             </button>
           </form>
 
@@ -353,9 +402,10 @@ export const ExamsPage: React.FC = () => {
             </label>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              disabled={savingSheet || !sheetForm.classId}
+              className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              <Send className="w-3.5 h-3.5" /> Upload & Share on WhatsApp
+              <Send className="w-3.5 h-3.5" /> {savingSheet ? 'Uploading...' : 'Upload & Share on WhatsApp'}
             </button>
           </form>
 

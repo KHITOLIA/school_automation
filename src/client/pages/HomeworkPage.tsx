@@ -15,13 +15,18 @@ export const HomeworkPage: React.FC = () => {
   const [autoSend, setAutoSend] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
-    const [cRes, hRes] = await Promise.all([api.get('/api/classes'), api.get('/api/homework')]);
-    setClasses(cRes.classes || []);
-    setHomeworkList(hRes.homework || []);
-    if (!classId && cRes.classes?.length) {
-      setClassId(String(cRes.classes[0].id));
+    try {
+      const [cRes, hRes] = await Promise.all([api.get('/api/classes'), api.get('/api/homework')]);
+      setClasses(cRes.classes || []);
+      setHomeworkList(hRes.homework || []);
+      if (cRes.classes?.length) {
+        setClassId((prev) => prev || String(cRes.classes[0].id));
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load homework');
     }
   };
 
@@ -30,12 +35,18 @@ export const HomeworkPage: React.FC = () => {
   }, []);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+    if (!classId) {
+      setError('Please create and select a class first.');
+      return;
+    }
     setSaving(true);
     try {
       const res = await api.post('/api/homework', {
@@ -56,21 +67,33 @@ export const HomeworkPage: React.FC = () => {
           ? `Homework saved & automatically sent on WhatsApp to ${res.sentCount} parents!`
           : 'Homework saved as draft.'
       );
-      load();
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to publish homework.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleResend = async (id: number) => {
-    const res = await api.post(`/api/homework/${id}/resend`);
-    notify(`Resent homework alert to ${res.sentCount} parents on WhatsApp!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post(`/api/homework/${id}/resend`);
+      notify(`Resent homework alert to ${res.sentCount} parents on WhatsApp!`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to resend homework.');
+    }
   };
 
   const handleDelete = async (id: number) => {
-    await api.delete(`/api/homework/${id}`);
-    load();
+    setError(null);
+    try {
+      await api.delete(`/api/homework/${id}`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete homework.');
+    }
   };
 
   return (
@@ -81,6 +104,12 @@ export const HomeworkPage: React.FC = () => {
           Teachers post daily homework once—every parent of that class receives it instantly on WhatsApp with attachments.
         </p>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
