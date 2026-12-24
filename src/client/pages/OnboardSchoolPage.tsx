@@ -108,36 +108,48 @@ export const OnboardSchoolPage: React.FC = () => {
               1. School Principal / Admin Login
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
-              <input
-                required
-                placeholder="Admin Full Name *"
-                value={form.adminName}
-                onChange={(e) => setForm({ ...form, adminName: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                type="email"
-                required
-                placeholder="Admin Login Email *"
-                value={form.adminEmail}
-                onChange={(e) => setForm({ ...form, adminEmail: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="Password (min 6 chars) *"
-                value={form.adminPassword}
-                onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                placeholder="Admission Alert WhatsApp (+91...)"
-                value={form.adminPhone}
-                onChange={(e) => setForm({ ...form, adminPhone: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admin Full Name *</label>
+                <input
+                  required
+                  placeholder="e.g. Rajesh Sharma"
+                  value={form.adminName}
+                  onChange={(e) => setForm({ ...form, adminName: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admin Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="e.g. principal@school.in"
+                  value={form.adminEmail}
+                  onChange={(e) => setForm({ ...form, adminEmail: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admin Password * (min 6 chars)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Enter login password"
+                  value={form.adminPassword}
+                  onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admission Alert WhatsApp</label>
+                <input
+                  placeholder="e.g. +919876543210"
+                  value={form.adminPhone}
+                  onChange={(e) => setForm({ ...form, adminPhone: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
             </div>
           </div>
 
@@ -147,45 +159,63 @@ export const OnboardSchoolPage: React.FC = () => {
               2. School Profile
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
-              <input
-                required
-                placeholder="School Name *"
-                value={form.schoolName}
-                onChange={(e) => setForm({ ...form, schoolName: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                placeholder="Board / Tagline (e.g. CBSE K-12)"
-                value={form.tagline}
-                onChange={(e) => setForm({ ...form, tagline: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                required
-                placeholder="School Helpline Phone *"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                required
-                placeholder="School Address *"
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                placeholder="Academic Session (2026-27)"
-                value={form.academicSession}
-                onChange={(e) => setForm({ ...form, academicSession: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-              <input
-                placeholder="Fee UPI ID (Optional)"
-                value={form.upiId}
-                onChange={(e) => setForm({ ...form, upiId: e.target.value })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">School Name *</label>
+                <input
+                  required
+                  placeholder="e.g. Green Valley Public School"
+                  value={form.schoolName}
+                  onChange={(e) => setForm({ ...form, schoolName: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Board / School Tagline</label>
+                <input
+                  placeholder="e.g. CBSE K-12 · Excellence in Education"
+                  value={form.tagline}
+                  onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">School Helpline Phone *</label>
+                <input
+                  required
+                  placeholder="e.g. +919876543210"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">School Full Address *</label>
+                <input
+                  required
+                  placeholder="e.g. Sector 12, Noida, UP"
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Academic Session</label>
+                <input
+                  placeholder="e.g. 2026-27"
+                  value={form.academicSession}
+                  onChange={(e) => setForm({ ...form, academicSession: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Fee Collection UPI ID (Optional)</label>
+                <input
+                  placeholder="e.g. school@icici"
+                  value={form.upiId}
+                  onChange={(e) => setForm({ ...form, upiId: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
             </div>
           </div>
 

@@ -154,79 +154,107 @@ export const ExamsPage: React.FC = () => {
               <CalendarClock className="w-4 h-4 text-emerald-700" />
               Schedule Exam & Syllabus
             </div>
-            <input
-              required
-              placeholder="Exam Cycle (e.g. Half-Yearly Exam)"
-              value={examForm.examName}
-              onChange={(e) => setExamForm({ ...examForm, examName: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <select
-                value={examForm.classId}
-                onChange={(e) => setExamForm({ ...examForm, classId: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              >
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.section}
-                  </option>
-                ))}
-              </select>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Exam Name / Term *</label>
               <input
                 required
-                placeholder="Subject"
-                value={examForm.subject}
-                onChange={(e) => setExamForm({ ...examForm, subject: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                placeholder="e.g. Half-Yearly Examination"
+                value={examForm.examName}
+                onChange={(e) => setExamForm({ ...examForm, examName: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <input
-                type="date"
-                required
-                value={examForm.examDate}
-                onChange={(e) => setExamForm({ ...examForm, examDate: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <input
-                required
-                placeholder="Time (09:00 AM - 12:00 PM)"
-                value={examForm.startTime}
-                onChange={(e) => setExamForm({ ...examForm, startTime: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class &amp; Section *</label>
+                <select
+                  value={examForm.classId}
+                  onChange={(e) => setExamForm({ ...examForm, classId: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                >
+                  <option value="">{classes.length === 0 ? 'Create a class first' : 'Select Class'}</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.section}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Subject Name *</label>
+                <input
+                  required
+                  placeholder="e.g. Science"
+                  value={examForm.subject}
+                  onChange={(e) => setExamForm({ ...examForm, subject: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Exam Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={examForm.examDate}
+                  onChange={(e) => setExamForm({ ...examForm, examDate: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Exam Timing *</label>
+                <input
+                  required
+                  placeholder="e.g. 09:00 AM - 12:00 PM"
+                  value={examForm.startTime}
+                  onChange={(e) => setExamForm({ ...examForm, startTime: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <input
-                placeholder="Room"
-                value={examForm.room}
-                onChange={(e) => setExamForm({ ...examForm, room: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <input
-                type="number"
-                placeholder="Max Marks"
-                value={examForm.maxMarks}
-                onChange={(e) => setExamForm({ ...examForm, maxMarks: Number(e.target.value) })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <input
-                type="number"
-                placeholder="Pass Marks"
-                value={examForm.passingMarks}
-                onChange={(e) => setExamForm({ ...examForm, passingMarks: Number(e.target.value) })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Room / Hall</label>
+                <input
+                  placeholder="e.g. Hall A-101"
+                  value={examForm.room}
+                  onChange={(e) => setExamForm({ ...examForm, room: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Max Marks *</label>
+                <input
+                  type="number"
+                  placeholder="e.g. 100"
+                  value={examForm.maxMarks}
+                  onChange={(e) => setExamForm({ ...examForm, maxMarks: Number(e.target.value) })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Passing Marks *</label>
+                <input
+                  type="number"
+                  placeholder="e.g. 33"
+                  value={examForm.passingMarks}
+                  onChange={(e) => setExamForm({ ...examForm, passingMarks: Number(e.target.value) })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Syllabus Chapters &amp; Topics *</label>
+              <textarea
+                required
+                rows={3}
+                placeholder="e.g. Chapters 1 to 5 (Photosynthesis, Force, Motion)..."
+                value={examForm.syllabus}
+                onChange={(e) => setExamForm({ ...examForm, syllabus: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>
-            <textarea
-              required
-              rows={3}
-              placeholder="Syllabus chapters & topics..."
-              value={examForm.syllabus}
-              onChange={(e) => setExamForm({ ...examForm, syllabus: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
             <label className="flex items-center gap-2 text-xs text-slate-700 bg-emerald-50/60 border border-emerald-200/70 rounded-lg p-2.5">
               <input
                 type="checkbox"
@@ -299,49 +327,65 @@ export const ExamsPage: React.FC = () => {
               Upload Exam Sheet / Practice Worksheet
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <select
-                value={sheetForm.classId}
-                onChange={(e) => setSheetForm({ ...sheetForm, classId: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              >
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.section}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={sheetForm.materialType}
-                onChange={(e) => setSheetForm({ ...sheetForm, materialType: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              >
-                <option value="worksheet">Practice Worksheet</option>
-                <option value="exam_sheet">Exam Sheet / Question Paper</option>
-                <option value="answer_key">Answer Key</option>
-                <option value="syllabus_pdf">Syllabus PDF</option>
-              </select>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class &amp; Section *</label>
+                <select
+                  value={sheetForm.classId}
+                  onChange={(e) => setSheetForm({ ...sheetForm, classId: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                >
+                  <option value="">{classes.length === 0 ? 'Create a class first' : 'Select Class'}</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.section}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Material Type *</label>
+                <select
+                  value={sheetForm.materialType}
+                  onChange={(e) => setSheetForm({ ...sheetForm, materialType: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                >
+                  <option value="worksheet">Practice Worksheet</option>
+                  <option value="exam_sheet">Exam Sheet / Question Paper</option>
+                  <option value="answer_key">Answer Key</option>
+                  <option value="syllabus_pdf">Syllabus PDF</option>
+                </select>
+              </div>
             </div>
-            <input
-              required
-              placeholder="Subject (e.g. Science)"
-              value={sheetForm.subject}
-              onChange={(e) => setSheetForm({ ...sheetForm, subject: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              required
-              placeholder="Sheet Title (e.g. Half-Yearly Sample Paper Set A)"
-              value={sheetForm.title}
-              onChange={(e) => setSheetForm({ ...sheetForm, title: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <textarea
-              rows={2}
-              placeholder="Instructions for students..."
-              value={sheetForm.description}
-              onChange={(e) => setSheetForm({ ...sheetForm, description: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Subject Name *</label>
+              <input
+                required
+                placeholder="e.g. Science / Mathematics"
+                value={sheetForm.subject}
+                onChange={(e) => setSheetForm({ ...sheetForm, subject: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Sheet / Worksheet Title *</label>
+              <input
+                required
+                placeholder="e.g. Half-Yearly Sample Paper Set A"
+                value={sheetForm.title}
+                onChange={(e) => setSheetForm({ ...sheetForm, title: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Instructions for Students (Optional)</label>
+              <textarea
+                rows={2}
+                placeholder="e.g. Solve Section A & B in practice notebook before Monday."
+                value={sheetForm.description}
+                onChange={(e) => setSheetForm({ ...sheetForm, description: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
             <FileUploadField category="worksheet" label="Upload PDF / Exam Sheet Image" value={sheetFile} onChange={setSheetFile} />
             <label className="flex items-center gap-2 text-xs text-slate-700 bg-emerald-50/60 border border-emerald-200/70 rounded-lg p-2.5">
               <input

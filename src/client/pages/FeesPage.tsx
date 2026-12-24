@@ -150,71 +150,91 @@ export const FeesPage: React.FC = () => {
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-200 p-5 grid sm:grid-cols-3 gap-3">
-          <select
-            value={form.mode}
-            onChange={(e) => setForm({ ...form, mode: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold"
-          >
-            <option value="single">Single Student Invoice</option>
-            <option value="class">Generate for Entire Class</option>
-          </select>
+        <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-200 p-5 grid sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Invoice Mode *</label>
+            <select
+              value={form.mode}
+              onChange={(e) => setForm({ ...form, mode: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold"
+            >
+              <option value="single">Single Student Invoice</option>
+              <option value="class">Generate for Entire Class</option>
+            </select>
+          </div>
 
           {form.mode === 'single' ? (
-            <select
-              value={form.studentId}
-              onChange={(e) => setForm({ ...form, studentId: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            >
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.full_name} ({s.class_name} {s.class_section})
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Select Student *</label>
+              <select
+                value={form.studentId}
+                onChange={(e) => setForm({ ...form, studentId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              >
+                <option value="">{students.length === 0 ? 'Add students first' : 'Choose a student'}</option>
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.full_name} ({s.class_name} {s.class_section})
+                  </option>
+                ))}
+              </select>
+            </div>
           ) : (
-            <select
-              value={form.classId}
-              onChange={(e) => setForm({ ...form, classId: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} {c.section} ({c.student_count} students)
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Select Class *</label>
+              <select
+                value={form.classId}
+                onChange={(e) => setForm({ ...form, classId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              >
+                <option value="">{classes.length === 0 ? 'Create a class first' : 'Choose a class'}</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.section} ({c.student_count} students)
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
 
-          <input
-            required
-            placeholder="Fee Title"
-            value={form.feeTitle}
-            onChange={(e) => setForm({ ...form, feeTitle: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="number"
-            placeholder="Amount ₹ (blank = student monthly fee)"
-            value={form.amountDue}
-            onChange={(e) => setForm({ ...form, amountDue: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="date"
-            required
-            value={form.dueDate}
-            onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <div className="flex items-center justify-between gap-2">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Fee Title / Head *</label>
+            <input
+              required
+              placeholder="e.g. Q4 Tuition & Transport Fee"
+              value={form.feeTitle}
+              onChange={(e) => setForm({ ...form, feeTitle: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Fee Amount ₹ (Leave blank = monthly fee)</label>
+            <input
+              type="number"
+              placeholder="e.g. 4500"
+              value={form.amountDue}
+              onChange={(e) => setForm({ ...form, amountDue: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Fee Due Date *</label>
+            <input
+              type="date"
+              required
+              value={form.dueDate}
+              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pb-1">
             <label className="flex items-center gap-1.5 text-xs text-slate-700">
               <input
                 type="checkbox"
                 checked={form.sendReminderNow}
                 onChange={(e) => setForm({ ...form, sendReminderNow: e.target.checked })}
               />
-              WhatsApp now
+              Send WhatsApp reminder now
             </label>
             <button type="submit" className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
               Generate

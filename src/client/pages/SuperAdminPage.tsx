@@ -174,35 +174,47 @@ export const SuperAdminPage: React.FC = () => {
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreateSchool} className="bg-white rounded-2xl border border-slate-200 p-5 grid sm:grid-cols-4 gap-3">
-          <input
-            required
-            placeholder="School Name (e.g. Green Valley Public School)"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="sm:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            placeholder="School Code / Slug (auto if blank)"
-            value={form.slug}
-            onChange={(e) => setForm({ ...form, slug: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <select
-            value={form.plan}
-            onChange={(e) => setForm({ ...form, plan: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          >
-            <option value="standard">Standard (₹25k Setup)</option>
-            <option value="pro">Pro (₹50k Setup)</option>
-          </select>
-          <input
-            placeholder="Client Notes / Deal Amount (Optional)"
-            value={form.notes}
-            onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            className="sm:col-span-3 rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <button type="submit" className="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold py-2 cursor-pointer">
+        <form onSubmit={handleCreateSchool} className="bg-white rounded-2xl border border-slate-200 p-5 grid sm:grid-cols-4 gap-3 items-end">
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Client School Name *</label>
+            <input
+              required
+              placeholder="e.g. Green Valley Public School"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">School Code / Slug (Auto if blank)</label>
+            <input
+              placeholder="e.g. green-valley"
+              value={form.slug}
+              onChange={(e) => setForm({ ...form, slug: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">SaaS Pricing Plan *</label>
+            <select
+              value={form.plan}
+              onChange={(e) => setForm({ ...form, plan: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            >
+              <option value="standard">Standard (₹25k Setup)</option>
+              <option value="pro">Pro (₹50k Setup)</option>
+            </select>
+          </div>
+          <div className="sm:col-span-3">
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Client Deal Notes / Amount (Optional)</label>
+            <input
+              placeholder="e.g. ₹35,000 Annual — Contact: Principal Mehra"
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <button type="submit" className="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold py-2.5 cursor-pointer">
             Create &amp; Generate Setup Link
           </button>
         </form>

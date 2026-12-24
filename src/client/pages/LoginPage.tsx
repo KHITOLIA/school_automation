@@ -142,36 +142,48 @@ export const LoginPage: React.FC = () => {
             )}
 
             <form onSubmit={handleSuperAdminSetup} className="mt-5 space-y-3.5">
-              <input
-                required
-                placeholder="Your Full Name *"
-                value={superSetup.name}
-                onChange={(e) => setSuperSetup({ ...superSetup, name: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
-              <input
-                type="email"
-                required
-                placeholder="Super Admin Email *"
-                value={superSetup.email}
-                onChange={(e) => setSuperSetup({ ...superSetup, email: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="Password (min 6 chars) *"
-                value={superSetup.password}
-                onChange={(e) => setSuperSetup({ ...superSetup, password: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
-              <input
-                placeholder="Your Phone (Optional)"
-                value={superSetup.phone}
-                onChange={(e) => setSuperSetup({ ...superSetup, phone: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Super Admin Full Name *</label>
+                <input
+                  required
+                  placeholder="e.g. Tushar Khitolia"
+                  value={superSetup.name}
+                  onChange={(e) => setSuperSetup({ ...superSetup, name: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Super Admin Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="e.g. owner@yourcompany.com"
+                  value={superSetup.email}
+                  onChange={(e) => setSuperSetup({ ...superSetup, email: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Password * (min 6 chars)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Create a strong password"
+                  value={superSetup.password}
+                  onChange={(e) => setSuperSetup({ ...superSetup, password: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Your Contact Phone (Optional)</label>
+                <input
+                  placeholder="e.g. +919876543210"
+                  value={superSetup.phone}
+                  onChange={(e) => setSuperSetup({ ...superSetup, phone: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={loading}
