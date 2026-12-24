@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, GraduationCap, MessageSquareText, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, saveAuth } from '../lib/api';
+import { InstallAppButton } from '../components/InstallAppButton';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -120,6 +121,10 @@ export const LoginPage: React.FC = () => {
             ))}
           </div>
         </div>
+
+        <div className="mt-8 pt-5 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
+          <InstallAppButton variant="dark" />
+        </div>
       </div>
 
       <div className="lg:w-7/12 flex items-center justify-center p-6 lg:p-12">
@@ -234,6 +239,7 @@ export const LoginPage: React.FC = () => {
                 <input
                   type="email"
                   required
+                  placeholder="e.g. principal@school.in"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
@@ -245,6 +251,7 @@ export const LoginPage: React.FC = () => {
                 <input
                   type="password"
                   required
+                  placeholder="Enter password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"

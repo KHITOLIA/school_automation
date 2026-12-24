@@ -126,6 +126,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">School Name</label>
                 <input
+                  placeholder="e.g. Delhi Heritage Public School"
                   value={settings.school_name || ''}
                   onChange={(e) => setSettings({ ...settings, school_name: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -134,6 +135,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Tagline</label>
                 <input
+                  placeholder="e.g. CBSE K-12 · Excellence in Education"
                   value={settings.tagline || ''}
                   onChange={(e) => setSettings({ ...settings, tagline: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -142,6 +144,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Academic Session</label>
                 <input
+                  placeholder="e.g. 2026-27"
                   value={settings.academic_session || ''}
                   onChange={(e) => setSettings({ ...settings, academic_session: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -150,6 +153,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Helpline Phone</label>
                 <input
+                  placeholder="e.g. +919876543210"
                   value={settings.phone || ''}
                   onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -158,6 +162,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Admission Dept WhatsApp (Receives Lead Alerts)</label>
                 <input
+                  placeholder="e.g. +919876543210"
                   value={settings.admission_officer_phone || ''}
                   onChange={(e) => setSettings({ ...settings, admission_officer_phone: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -166,6 +171,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Fee Collection UPI ID</label>
                 <input
+                  placeholder="e.g. schoolfees@icici"
                   value={settings.upi_id || ''}
                   onChange={(e) => setSettings({ ...settings, upi_id: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -174,6 +180,7 @@ export const SettingsPage: React.FC = () => {
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-600 mb-1">School Address</label>
                 <input
+                  placeholder="e.g. Sector 18, Indirapuram, Ghaziabad - 201014"
                   value={settings.address || ''}
                   onChange={(e) => setSettings({ ...settings, address: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -182,6 +189,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">School Timings</label>
                 <input
+                  placeholder="e.g. 8:00 AM – 2:00 PM (Mon–Sat)"
                   value={settings.school_timings || ''}
                   onChange={(e) => setSettings({ ...settings, school_timings: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -230,7 +238,7 @@ export const SettingsPage: React.FC = () => {
                       setSettings({ ...settings, fee_structure_json: next });
                     }}
                     className="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                    placeholder="Class Group"
+                    placeholder="e.g. Primary (1–5)"
                   />
                   <input
                     type="number"
@@ -241,7 +249,7 @@ export const SettingsPage: React.FC = () => {
                       setSettings({ ...settings, fee_structure_json: next });
                     }}
                     className="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                    placeholder="Tuition/Qtr"
+                    placeholder="e.g. 12000"
                   />
                   <input
                     type="number"
@@ -252,7 +260,7 @@ export const SettingsPage: React.FC = () => {
                       setSettings({ ...settings, fee_structure_json: next });
                     }}
                     className="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                    placeholder="Admission"
+                    placeholder="e.g. 15000"
                   />
                   <input
                     type="number"
@@ -263,7 +271,7 @@ export const SettingsPage: React.FC = () => {
                       setSettings({ ...settings, fee_structure_json: next });
                     }}
                     className="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                    placeholder="Annual"
+                    placeholder="e.g. 6000"
                   />
                   <button
                     type="button"
@@ -313,7 +321,7 @@ export const SettingsPage: React.FC = () => {
             {(settings.transport_routes_json || []).map((r: any, idx: number) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                 <input
-                  placeholder="Route R1"
+                  placeholder="e.g. Route R1"
                   value={r.routeName}
                   onChange={(e) => {
                     const next = [...settings.transport_routes_json];
@@ -323,7 +331,7 @@ export const SettingsPage: React.FC = () => {
                   className="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <input
-                  placeholder="Stop A → Stop B → School"
+                  placeholder="e.g. Vaishali → Indirapuram → School"
                   value={r.stops}
                   onChange={(e) => {
                     const next = [...settings.transport_routes_json];
@@ -334,7 +342,7 @@ export const SettingsPage: React.FC = () => {
                 />
                 <input
                   type="number"
-                  placeholder="1800"
+                  placeholder="e.g. 1800"
                   value={r.monthlyFee}
                   onChange={(e) => {
                     const next = [...settings.transport_routes_json];
@@ -398,7 +406,7 @@ export const SettingsPage: React.FC = () => {
                     next[idx].title = e.target.value;
                     setSettings({ ...settings, facilities_json: next });
                   }}
-                  placeholder="Facility Title"
+                  placeholder="e.g. Smart Classrooms"
                   className="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <input
@@ -408,7 +416,7 @@ export const SettingsPage: React.FC = () => {
                     next[idx].description = e.target.value;
                     setSettings({ ...settings, facilities_json: next });
                   }}
-                  placeholder="Short Description"
+                  placeholder="e.g. Interactive digital boards & AC rooms"
                   className="col-span-7 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <button
@@ -527,6 +535,7 @@ export const SettingsPage: React.FC = () => {
                   <input
                     value={settings.whatsapp_verify_token || ''}
                     onChange={(e) => setSettings({ ...settings, whatsapp_verify_token: e.target.value })}
+                    placeholder="e.g. edupulse_verify_secret"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
                   />
                 </div>
@@ -590,7 +599,7 @@ export const SettingsPage: React.FC = () => {
                   <input
                     value={settings.twilio_whatsapp_number || ''}
                     onChange={(e) => setSettings({ ...settings, twilio_whatsapp_number: e.target.value })}
-                    placeholder="+14155238886"
+                    placeholder="+14155238886 or your approved Twilio WhatsApp Sender"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
                   />
                 </div>
@@ -602,6 +611,7 @@ export const SettingsPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Fee Reminder Days Before Due</label>
                 <input
                   type="number"
+                  placeholder="e.g. 3"
                   value={settings.auto_fee_reminder_days_before ?? 3}
                   onChange={(e) => setSettings({ ...settings, auto_fee_reminder_days_before: Number(e.target.value) })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -611,6 +621,7 @@ export const SettingsPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Overdue Fee Reminder Interval (Days)</label>
                 <input
                   type="number"
+                  placeholder="e.g. 5"
                   value={settings.auto_fee_overdue_interval_days ?? 5}
                   onChange={(e) => setSettings({ ...settings, auto_fee_overdue_interval_days: Number(e.target.value) })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"

@@ -160,7 +160,7 @@ export const ResultsPage: React.FC = () => {
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                 <input
                   required
-                  placeholder="Subject"
+                  placeholder="e.g. Mathematics"
                   value={sub.subject}
                   onChange={(e) => {
                     const next = [...subjects];
@@ -172,7 +172,7 @@ export const ResultsPage: React.FC = () => {
                 <input
                   type="number"
                   required
-                  placeholder="Marks"
+                  placeholder="e.g. 88"
                   value={sub.marksObtained}
                   onChange={(e) => {
                     const next = [...subjects];
@@ -184,7 +184,7 @@ export const ResultsPage: React.FC = () => {
                 <input
                   type="number"
                   required
-                  placeholder="Max"
+                  placeholder="e.g. 100"
                   value={sub.maxMarks}
                   onChange={(e) => {
                     const next = [...subjects];

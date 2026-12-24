@@ -113,6 +113,7 @@ export const AdmissionsPage: React.FC = () => {
             <label className="block text-xs font-semibold text-slate-600 mb-1">Parent Name</label>
             <input
               required
+              placeholder="e.g. Rajesh Sharma"
               value={form.parentName}
               onChange={(e) => setForm({ ...form, parentName: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -131,6 +132,7 @@ export const AdmissionsPage: React.FC = () => {
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Student Name</label>
             <input
+              placeholder="e.g. Ananya Sharma"
               value={form.studentName}
               onChange={(e) => setForm({ ...form, studentName: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -139,6 +141,7 @@ export const AdmissionsPage: React.FC = () => {
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Applying Class</label>
             <input
+              placeholder="e.g. Class 4"
               value={form.applyingClass}
               onChange={(e) => setForm({ ...form, applyingClass: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"

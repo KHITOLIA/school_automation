@@ -2,6 +2,62 @@ const TOKEN_KEY = 'edupulse_jwt_token';
 const USER_KEY = 'edupulse_user';
 const ACTIVE_SCHOOL_KEY = 'edupulse_active_school';
 
+export const ANDROID_APK_WORKFLOW_URL = 'https://github.com/KHITOLIA/school_automation/actions/workflows/android-apk.yml';
+
+export function isPwaStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as any).Capacitor;
+  const isCap = Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+  return Boolean(
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      (window.navigator as any).standalone ||
+      isCap ||
+      window.location.protocol === 'capacitor:'
+  );
+}
+
+let deferredInstallPrompt: any = null;
+let pwaCaptureInitialized = false;
+const installListeners = new Set<(prompt: any) => void>();
+
+function notifyInstallListeners() {
+  for (const cb of installListeners) {
+    try {
+      cb(deferredInstallPrompt);
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+/** Captures Chrome's early beforeinstallprompt event before React mounts. */
+export function initPwaInstallCapture(): void {
+  if (typeof window === 'undefined' || pwaCaptureInitialized) return;
+  pwaCaptureInitialized = true;
+  window.addEventListener('beforeinstallprompt', (e: any) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    notifyInstallListeners();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    notifyInstallListeners();
+  });
+}
+
+export function clearDeferredInstallPrompt(): void {
+  deferredInstallPrompt = null;
+  notifyInstallListeners();
+}
+
+export function subscribeInstallPrompt(cb: (prompt: any) => void): () => void {
+  installListeners.add(cb);
+  cb(deferredInstallPrompt);
+  return () => {
+    installListeners.delete(cb);
+  };
+}
+
 export interface UserSession {
   id: number;
   name: string;
