@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, FileText, Send, Trash2 } from 'lucide-react';
-import { api, formatDateTime, formatDispatchResult } from '../lib/api';
+import { api, apiUrl, formatDateTime, formatDispatchResult } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 export const HomeworkPage: React.FC = () => {
@@ -253,7 +253,7 @@ export const HomeworkPage: React.FC = () => {
 
               {hw.attachment_file_id && (
                 <a
-                  href={`/api/files/${hw.attachment_file_id}/${encodeURIComponent(hw.attachment_name || 'attachment')}`}
+                  href={apiUrl(`/api/files/${hw.attachment_file_id}/${encodeURIComponent(hw.attachment_name || 'attachment')}`)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1"

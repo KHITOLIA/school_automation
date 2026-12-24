@@ -1,5 +1,47 @@
 const TOKEN_KEY = 'edupulse_jwt_token';
 const USER_KEY = 'edupulse_user';
+const SERVER_URL_KEY = 'edupulse_server_url';
+
+export const DEFAULT_MOBILE_SERVER_URL = 'https://edupulse-school-automation-production.up.railway.app';
+
+export function isNativeApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as any).Capacitor;
+  if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+    return true;
+  }
+  return window.location.protocol === 'capacitor:';
+}
+
+export function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const custom = localStorage.getItem(SERVER_URL_KEY);
+    if (custom) return custom.replace(/\/+$/, '');
+  }
+  const envBase = (import.meta as any).env?.VITE_API_BASE_URL;
+  if (typeof envBase === 'string' && envBase.trim()) {
+    return envBase.trim().replace(/\/+$/, '');
+  }
+  if (isNativeApp()) {
+    return DEFAULT_MOBILE_SERVER_URL;
+  }
+  return '';
+}
+
+export function setCustomServerUrl(url: string): void {
+  const cleaned = url.trim().replace(/\/+$/, '');
+  if (cleaned) {
+    localStorage.setItem(SERVER_URL_KEY, cleaned);
+  } else {
+    localStorage.removeItem(SERVER_URL_KEY);
+  }
+}
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${getApiBaseUrl()}${normalized}`;
+}
 
 export interface UserSession {
   id: number;
@@ -44,7 +86,7 @@ async function request<T = any>(path: string, init: RequestInit = {}): Promise<T
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(apiUrl(path), { ...init, headers });
   const text = await res.text();
   let data: any = {};
   try {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Award, GraduationCap, Printer } from 'lucide-react';
+import { apiUrl } from '../lib/api';
 
 export const PublicReportCard: React.FC = () => {
   const { token } = useParams();
@@ -8,7 +9,7 @@ export const PublicReportCard: React.FC = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetch(`/api/public/report-card/${token}`)
+    fetch(apiUrl(`/api/public/report-card/${token}`))
       .then(async (r) => {
         if (!r.ok) throw new Error('Report card not found');
         return r.json();

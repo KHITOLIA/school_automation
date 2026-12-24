@@ -10,7 +10,7 @@ import {
   Sparkles,
   UserCheck,
 } from 'lucide-react';
-import { api, saveAuth } from '../lib/api';
+import { api, DEFAULT_MOBILE_SERVER_URL, getApiBaseUrl, isNativeApp, saveAuth, setCustomServerUrl } from '../lib/api';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -38,13 +38,21 @@ export const LoginPage: React.FC = () => {
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const nativeApp = isNativeApp();
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl() || DEFAULT_MOBILE_SERVER_URL);
 
-  useEffect(() => {
+  const checkSetupStatus = () => {
+    setChecking(true);
     api
       .get<{ needsSetup: boolean }>('/api/auth/setup-status')
       .then((res) => setNeedsSetup(Boolean(res.needsSetup)))
       .catch(() => setNeedsSetup(false))
       .finally(() => setChecking(false));
+  };
+
+  useEffect(() => {
+    checkSetupStatus();
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -303,6 +311,43 @@ export const LoginPage: React.FC = () => {
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
+
+            {nativeApp && (
+              <div className="mt-5 pt-4 border-t border-slate-100 text-xs">
+                <div className="flex items-center justify-between text-slate-500">
+                  <span className="truncate">Server: {getApiBaseUrl() || DEFAULT_MOBILE_SERVER_URL}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowServerConfig(!showServerConfig)}
+                    className="text-emerald-700 font-semibold ml-2 shrink-0 cursor-pointer"
+                  >
+                    {showServerConfig ? 'Close' : 'Change'}
+                  </button>
+                </div>
+                {showServerConfig && (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      value={serverUrlInput}
+                      onChange={(e) => setServerUrlInput(e.target.value)}
+                      placeholder="https://your-school-server.up.railway.app"
+                      className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomServerUrl(serverUrlInput);
+                        setShowServerConfig(false);
+                        setError('');
+                        checkSetupStatus();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Save
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CheckCircle2, GraduationCap, MapPin, Phone, Send } from 'lucide-react';
+import { apiUrl } from '../lib/api';
 
 export const PublicAdmissionForm: React.FC = () => {
   const { token } = useParams();
@@ -24,7 +25,7 @@ export const PublicAdmissionForm: React.FC = () => {
   });
 
   useEffect(() => {
-    fetch(`/api/public/apply/${token || ''}`)
+    fetch(apiUrl(`/api/public/apply/${token || ''}`))
       .then((r) => r.json())
       .then((data) => {
         setSchool(data.school);
@@ -48,7 +49,7 @@ export const PublicAdmissionForm: React.FC = () => {
     setSubmitting(true);
     setError('');
     try {
-      const res = await fetch(`/api/public/apply/${token || ''}`, {
+      const res = await fetch(apiUrl(`/api/public/apply/${token || ''}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),

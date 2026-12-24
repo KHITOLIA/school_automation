@@ -1,0 +1,66 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: Backend API Base URL for the mobile APK
+        required: false
+        default: https://edupulse-school-automation-production.up.railway.app
+
+jobs:
+  build-apk:
+    name: Build EduPulse Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/cmdline-tools" ]; then
+            TOOL_BIN=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -n 1)
+            if [ -n "$TOOL_BIN" ]; then
+              yes | "$TOOL_BIN" --licenses >/dev/null 2>&1 || true
+            fi
+          fi
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build web client and sync Capacitor Android
+        env:
+          VITE_API_BASE_URL: ${{ inputs.server_url || 'https://edupulse-school-automation-production.up.railway.app' }}
+        run: |
+          npm run build:client
+          npx cap sync android
+
+      - name: Build Android Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../EduPulse-School-Android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EduPulse-School-Android-APK
+          path: EduPulse-School-Android.apk
+          retention-days: 30

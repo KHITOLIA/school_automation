@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, ExternalLink, Plus, Send, Trash2 } from 'lucide-react';
-import { api, formatDispatchResult } from '../lib/api';
+import { api, apiUrl, formatDispatchResult, isNativeApp } from '../lib/api';
 
 export const ResultsPage: React.FC = () => {
   const [results, setResults] = useState<any[]>([]);
@@ -287,7 +287,7 @@ export const ResultsPage: React.FC = () => {
 
                 <div className="flex items-center gap-1.5">
                   <a
-                    href={`/report-card/${r.result_token}`}
+                    href={isNativeApp() ? apiUrl(`/report-card/${r.result_token}`) : `/report-card/${r.result_token}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"

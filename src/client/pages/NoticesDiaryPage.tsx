@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Calendar, Clock, FileText, Send, Trash2 } from 'lucide-react';
-import { api, formatDateTime, formatDispatchResult } from '../lib/api';
+import { api, apiUrl, formatDateTime, formatDispatchResult } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 const CATEGORIES = [
@@ -311,7 +311,7 @@ export const NoticesDiaryPage: React.FC = () => {
                 <p className="text-xs text-slate-600 whitespace-pre-line">{n.content}</p>
                 {n.attachment_file_id && (
                   <a
-                    href={`/api/files/${n.attachment_file_id}/${encodeURIComponent(n.attachment_name || 'circular')}`}
+                    href={apiUrl(`/api/files/${n.attachment_file_id}/${encodeURIComponent(n.attachment_name || 'circular')}`)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1"

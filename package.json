@@ -14,10 +14,13 @@
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
+    "build:mobile": "vite build && npx cap sync android",
+    "cap:sync": "npx cap sync android",
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit"
   },
   "dependencies": {
+    "@capacitor/core": "^7.6.11",
     "@electric-sql/pglite": "^0.6.4",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.0",
@@ -35,6 +38,8 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
     "@tailwindcss/vite": "^4.3.5",
     "@types/bcryptjs": "^2.4.6",
     "@types/compression": "^1.8.1",

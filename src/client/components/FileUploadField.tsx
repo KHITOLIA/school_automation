@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { FileText, Loader2, Paperclip, Upload, X } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, apiUrl } from '../lib/api';
 
 interface FileUploadFieldProps {
   category: string;
@@ -43,7 +43,7 @@ export const FileUploadField: React.FC<FileUploadFieldProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
             <a
-              href={`/api/files/${value.id}/${encodeURIComponent(value.name)}`}
+              href={apiUrl(`/api/files/${value.id}/${encodeURIComponent(value.name)}`)}
               target="_blank"
               rel="noreferrer"
               className="truncate font-medium text-emerald-900 hover:underline"

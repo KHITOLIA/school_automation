@@ -13,12 +13,13 @@ import {
   Menu,
   MessageSquareText,
   Settings,
+  Smartphone,
   UserPlus,
   Users,
   X,
   Zap,
 } from 'lucide-react';
-import { clearAuth, getStoredUser, api } from '../lib/api';
+import { clearAuth, getStoredUser, api, isNativeApp } from '../lib/api';
 
 type UserRole = 'admin' | 'teacher' | 'admission' | 'accounts';
 
@@ -66,13 +67,42 @@ export const Layout: React.FC = () => {
     recentFailures?: Array<{ id: number; category: string; phone_last4: string; error_message: string }>;
   } | null>(null);
   const [hideFailureAlert, setHideFailureAlert] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
     api
       .get('/api/whatsapp/status')
       .then((res) => setWaStatus(res))
       .catch(() => {});
+
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      Boolean((window.navigator as any).standalone) ||
+      isNativeApp();
+    setIsStandalone(standalone);
+
+    const onBeforeInstall = (e: any) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice?.outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
+
+  const roleItems = navGroups.flatMap((g) =>
+    g.items.filter((item) => !user?.role || item.roles.includes(user.role))
+  );
+  const mobileQuickTabs = roleItems.slice(0, 4);
 
   const handleLogout = () => {
     clearAuth();
@@ -208,18 +238,29 @@ export const Layout: React.FC = () => {
             )}
           </div>
 
-          {(user?.role === 'admin' || user?.role === 'accounts') && (
-            <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5">
+            {!isStandalone && installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallPwa}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold cursor-pointer"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                Install App
+              </button>
+            )}
+            {(user?.role === 'admin' || user?.role === 'accounts') && (
               <button
                 onClick={handleRunAutomations}
                 disabled={runningAuto}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-60"
               >
                 <Zap className="w-3.5 h-3.5" />
-                {runningAuto ? 'Running Checks...' : 'Run Auto-Reminders Now'}
+                <span className="hidden sm:inline">{runningAuto ? 'Running Checks...' : 'Run Auto-Reminders Now'}</span>
+                <span className="sm:hidden">{runningAuto ? 'Running...' : 'Auto-Run'}</span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
 
         {toast && (
@@ -243,9 +284,36 @@ export const Layout: React.FC = () => {
           </div>
         )}
 
-        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 pb-24 lg:p-8 lg:pb-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
+
+        {/* Mobile Bottom Tab Bar */}
+        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-1.5 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] grid grid-cols-5 gap-1">
+          {mobileQuickTabs.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[10px] font-semibold transition ${
+                  isActive ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-900'
+                }`
+              }
+            >
+              <item.icon className="w-4 h-4 mb-0.5" />
+              <span className="truncate max-w-full">{item.label.split(' ')[0]}</span>
+            </NavLink>
+          ))}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+          >
+            <Menu className="w-4 h-4 mb-0.5" />
+            <span>More</span>
+          </button>
+        </nav>
       </div>
     </div>
   );

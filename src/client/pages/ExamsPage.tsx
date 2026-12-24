@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, CalendarClock, FileSpreadsheet, FileText, Send, Share2, Trash2 } from 'lucide-react';
-import { api, formatDateTime, formatDispatchResult } from '../lib/api';
+import { api, apiUrl, formatDateTime, formatDispatchResult } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 export const ExamsPage: React.FC = () => {
@@ -454,7 +454,7 @@ export const ExamsPage: React.FC = () => {
                 {m.description && <p className="text-xs text-slate-600">{m.description}</p>}
                 {m.file_id && (
                   <a
-                    href={`/api/files/${m.file_id}/${encodeURIComponent(m.file_name || 'sheet.pdf')}`}
+                    href={apiUrl(`/api/files/${m.file_id}/${encodeURIComponent(m.file_name || 'sheet.pdf')}`)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1"

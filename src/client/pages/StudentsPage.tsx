@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
-import { api, formatINR, getStoredUser } from '../lib/api';
+import { api, apiUrl, formatINR, getStoredUser } from '../lib/api';
 
 export const StudentsPage: React.FC = () => {
   const user = getStoredUser();
@@ -257,7 +257,7 @@ export const StudentsPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-slate-800">Paste CSV Rows to Bulk Onboard Students</div>
             <a
-              href="/api/students/sample-csv"
+              href={apiUrl('/api/students/sample-csv')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
             >
               <Download className="w-3.5 h-3.5" /> Download Sample CSV
