@@ -184,12 +184,17 @@ export const PublicAdmissionForm: React.FC = () => {
                 Require School Bus Transport
               </label>
               {form.transportNeeded && (
-                <input
-                  placeholder="Enter your residential area / sector for bus stop matching"
-                  value={form.locality}
-                  onChange={(e) => setForm({ ...form, locality: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                />
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Residential Area / Sector (For Bus Route &amp; Stop Matching) *
+                  </label>
+                  <input
+                    placeholder="e.g. Indirapuram, Sector 12"
+                    value={form.locality}
+                    onChange={(e) => setForm({ ...form, locality: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                  />
+                </div>
               )}
             </div>
 

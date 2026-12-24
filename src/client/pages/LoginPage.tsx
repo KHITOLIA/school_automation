@@ -173,36 +173,48 @@ export const LoginPage: React.FC = () => {
                   1. Primary School Admin (Principal / Owner)
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
-                  <input
-                    required
-                    placeholder="Admin Full Name *"
-                    value={setup.adminName}
-                    onChange={(e) => setSetup({ ...setup, adminName: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="email"
-                    required
-                    placeholder="Admin Login Email *"
-                    value={setup.adminEmail}
-                    onChange={(e) => setSetup({ ...setup, adminEmail: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Password (min 6 chars) *"
-                    value={setup.adminPassword}
-                    onChange={(e) => setSetup({ ...setup, adminPassword: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Admission Alert WhatsApp (+91...)"
-                    value={setup.adminPhone}
-                    onChange={(e) => setSetup({ ...setup, adminPhone: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admin Full Name *</label>
+                    <input
+                      required
+                      placeholder="e.g. Rajesh Sharma"
+                      value={setup.adminName}
+                      onChange={(e) => setSetup({ ...setup, adminName: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admin Login Email *</label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="e.g. principal@school.in"
+                      value={setup.adminEmail}
+                      onChange={(e) => setSetup({ ...setup, adminEmail: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admin Password * (min 6 chars)</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="Enter login password"
+                      value={setup.adminPassword}
+                      onChange={(e) => setSetup({ ...setup, adminPassword: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admission Alert WhatsApp</label>
+                    <input
+                      placeholder="e.g. +919876543210"
+                      value={setup.adminPhone}
+                      onChange={(e) => setSetup({ ...setup, adminPhone: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -212,45 +224,63 @@ export const LoginPage: React.FC = () => {
                   2. School Identity (Shown on WhatsApp & Report Cards)
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
-                  <input
-                    required
-                    placeholder="School Name *"
-                    value={setup.schoolName}
-                    onChange={(e) => setSetup({ ...setup, schoolName: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Board / Tagline (e.g. CBSE K-12)"
-                    value={setup.tagline}
-                    onChange={(e) => setSetup({ ...setup, tagline: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    required
-                    placeholder="School Helpline Phone *"
-                    value={setup.phone}
-                    onChange={(e) => setSetup({ ...setup, phone: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    required
-                    placeholder="School Address *"
-                    value={setup.address}
-                    onChange={(e) => setSetup({ ...setup, address: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Academic Session (e.g. 2026-27)"
-                    value={setup.academicSession}
-                    onChange={(e) => setSetup({ ...setup, academicSession: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    placeholder="Fee UPI ID (Optional, e.g. school@icici)"
-                    value={setup.upiId}
-                    onChange={(e) => setSetup({ ...setup, upiId: e.target.value })}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">School Name *</label>
+                    <input
+                      required
+                      placeholder="e.g. Sunrise Public School"
+                      value={setup.schoolName}
+                      onChange={(e) => setSetup({ ...setup, schoolName: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Board / School Tagline</label>
+                    <input
+                      placeholder="e.g. CBSE K-12 · Excellence in Education"
+                      value={setup.tagline}
+                      onChange={(e) => setSetup({ ...setup, tagline: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">School Helpline Phone *</label>
+                    <input
+                      required
+                      placeholder="e.g. +919876543210"
+                      value={setup.phone}
+                      onChange={(e) => setSetup({ ...setup, phone: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">School Full Address *</label>
+                    <input
+                      required
+                      placeholder="e.g. Sector 12, Noida, UP"
+                      value={setup.address}
+                      onChange={(e) => setSetup({ ...setup, address: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Academic Session</label>
+                    <input
+                      placeholder="e.g. 2026-27"
+                      value={setup.academicSession}
+                      onChange={(e) => setSetup({ ...setup, academicSession: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Fee Collection UPI ID (Optional)</label>
+                    <input
+                      placeholder="e.g. school@icici"
+                      value={setup.upiId}
+                      onChange={(e) => setSetup({ ...setup, upiId: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
                 </div>
               </div>
 

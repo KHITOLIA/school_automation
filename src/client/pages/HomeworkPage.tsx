@@ -140,12 +140,13 @@ export const HomeworkPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Class & Section</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Class &amp; Section *</label>
               <select
                 value={classId}
                 onChange={(e) => setClassId(e.target.value)}
                 className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-xs"
               >
+                <option value="">{classes.length === 0 ? 'Create a class first' : 'Select Class & Section'}</option>
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} {c.section} ({c.student_count} students)
@@ -154,9 +155,10 @@ export const HomeworkPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Subject</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Subject Name *</label>
               <input
                 required
+                placeholder="e.g. Mathematics"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -165,7 +167,7 @@ export const HomeworkPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Homework Topic / Title</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Homework Topic / Title *</label>
             <input
               required
               placeholder="e.g. Chapter 5 Fractions — Practice Exercise 5.2"
@@ -176,11 +178,11 @@ export const HomeworkPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Detailed Instructions</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Detailed Instructions for Students *</label>
             <textarea
               required
               rows={3}
-              placeholder="Complete Q1 to Q10 in fair notebook..."
+              placeholder="e.g. Complete Q1 to Q10 in fair notebook..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -188,7 +190,7 @@ export const HomeworkPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Submission Due Date</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Submission Due Date *</label>
             <input
               type="date"
               required

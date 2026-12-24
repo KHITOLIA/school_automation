@@ -222,6 +222,15 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
             <div className="space-y-2">
+              {(settings.fee_structure_json || []).length > 0 && (
+                <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold text-slate-500 px-0.5">
+                  <span className="col-span-4">Class Group Name *</span>
+                  <span className="col-span-2">Tuition / Qtr (₹)</span>
+                  <span className="col-span-2">Admission (₹)</span>
+                  <span className="col-span-3">Annual Charges (₹)</span>
+                  <span className="col-span-1" />
+                </div>
+              )}
               {(settings.fee_structure_json || []).map((row: any, idx: number) => (
                 <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                   <input
@@ -304,9 +313,18 @@ export const SettingsPage: React.FC = () => {
                 <Plus className="w-3.5 h-3.5" /> Add Route
               </button>
             </div>
+            {(settings.transport_routes_json || []).length > 0 && (
+              <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold text-slate-500 px-0.5">
+                <span className="col-span-3">Route Name *</span>
+                <span className="col-span-6">Bus Stops &amp; Path *</span>
+                <span className="col-span-2">Monthly Fee (₹)</span>
+                <span className="col-span-1" />
+              </div>
+            )}
             {(settings.transport_routes_json || []).map((r: any, idx: number) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                 <input
+                  placeholder="Route R1"
                   value={r.routeName}
                   onChange={(e) => {
                     const next = [...settings.transport_routes_json];
@@ -316,6 +334,7 @@ export const SettingsPage: React.FC = () => {
                   className="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <input
+                  placeholder="Stop A → Stop B → School"
                   value={r.stops}
                   onChange={(e) => {
                     const next = [...settings.transport_routes_json];
@@ -326,6 +345,7 @@ export const SettingsPage: React.FC = () => {
                 />
                 <input
                   type="number"
+                  placeholder="1800"
                   value={r.monthlyFee}
                   onChange={(e) => {
                     const next = [...settings.transport_routes_json];
@@ -372,6 +392,13 @@ export const SettingsPage: React.FC = () => {
             </div>
             {(settings.facilities_json || []).length === 0 && (
               <p className="text-xs text-slate-400">No facilities added yet. Click "+ Add Facility" to configure.</p>
+            )}
+            {(settings.facilities_json || []).length > 0 && (
+              <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold text-slate-500 px-0.5">
+                <span className="col-span-4">Facility Title *</span>
+                <span className="col-span-7">Facility Details (Sent in WhatsApp) *</span>
+                <span className="col-span-1" />
+              </div>
             )}
             {(settings.facilities_json || []).map((f: any, idx: number) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
@@ -429,13 +456,16 @@ export const SettingsPage: React.FC = () => {
             <p className="text-xs text-rose-800">
               Wipes all students, staff, fees, homework, exams, inquiries, and logs so you can test fresh onboarding again.
             </p>
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={resetText}
-                onChange={(e) => setResetText(e.target.value)}
-                placeholder='Type "RESET" to confirm'
-                className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs"
-              />
+            <div className="flex flex-wrap items-end gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-rose-900 mb-1">Confirmation Text (Type RESET)</label>
+                <input
+                  value={resetText}
+                  onChange={(e) => setResetText(e.target.value)}
+                  placeholder='Type "RESET" to confirm'
+                  className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs"
+                />
+              </div>
               <button
                 type="button"
                 disabled={resetText !== 'RESET'}
@@ -657,13 +687,15 @@ export const SettingsPage: React.FC = () => {
               <p className="text-xs text-slate-500">
                 Save your credentials first, then test delivery to your WhatsApp number ({settings.whatsapp_provider || 'simulator'} mode).
               </p>
-              <div className="flex gap-2">
-                <input
-                  value={testPhone}
-                  onChange={(e) => setTestPhone(e.target.value)}
-                  placeholder="+919876543210"
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
-                />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Recipient Test WhatsApp Number *</label>
+                <div className="flex gap-2">
+                  <input
+                    value={testPhone}
+                    onChange={(e) => setTestPhone(e.target.value)}
+                    placeholder="+919876543210"
+                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                  />
                 <button
                   type="button"
                   disabled={testingWa}
@@ -688,6 +720,7 @@ export const SettingsPage: React.FC = () => {
                 >
                   {testingWa ? 'Sending...' : 'Test Now'}
                 </button>
+                </div>
               </div>
               {testResult && (
                 <div
@@ -748,46 +781,61 @@ export const SettingsPage: React.FC = () => {
                 <Users className="w-4 h-4 text-emerald-700" />
                 Add Staff / Teacher Account
               </div>
-              <input
-                required
-                placeholder="Full Name"
-                value={newUser.name}
-                onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <input
-                type="email"
-                required
-                placeholder="Email"
-                value={newUser.email}
-                onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="Password (min 6 chars)"
-                value={newUser.password}
-                onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <select
-                value={newUser.role}
-                onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              >
-                <option value="teacher">Teacher</option>
-                <option value="admission">Admission Desk</option>
-                <option value="accounts">Accounts / Fees</option>
-                <option value="admin">Principal / Admin</option>
-              </select>
-              <input
-                placeholder="Subjects / Department"
-                value={newUser.subjects}
-                onChange={(e) => setNewUser({ ...newUser, subjects: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Staff Full Name *</label>
+                <input
+                  required
+                  placeholder="e.g. Priya Verma"
+                  value={newUser.name}
+                  onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Staff Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="e.g. priya@school.in"
+                  value={newUser.email}
+                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Login Password * (min 6 chars)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Set password for staff member"
+                  value={newUser.password}
+                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Staff Role &amp; Access *</label>
+                <select
+                  value={newUser.role}
+                  onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                >
+                  <option value="teacher">Teacher (Students, Homework, Exams, Notices &amp; Marks)</option>
+                  <option value="admission">Admission Desk (Leads, WhatsApp Bot &amp; Students)</option>
+                  <option value="accounts">Accounts / Fees (Fee Invoices &amp; Reminders)</option>
+                  <option value="admin">Principal / Admin (Full Access)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Subjects / Department (Optional)</label>
+                <input
+                  placeholder="e.g. Mathematics &amp; Class 5 Teacher"
+                  value={newUser.subjects}
+                  onChange={(e) => setNewUser({ ...newUser, subjects: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
               <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer">
                 Create Staff Account
               </button>
@@ -796,9 +844,14 @@ export const SettingsPage: React.FC = () => {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await api.post('/api/auth/change-password', pwForm);
-                setPwForm({ currentPassword: '', newPassword: '' });
-                notify('Your login password was updated successfully!');
+                setError(null);
+                try {
+                  await api.post('/api/auth/change-password', pwForm);
+                  setPwForm({ currentPassword: '', newPassword: '' });
+                  notify('Your login password was updated successfully!');
+                } catch (err: any) {
+                  setError(err?.message || 'Failed to update password.');
+                }
               }}
               className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3"
             >
@@ -806,23 +859,29 @@ export const SettingsPage: React.FC = () => {
                 <KeyRound className="w-4 h-4 text-emerald-700" />
                 Change My Password
               </div>
-              <input
-                type="password"
-                required
-                placeholder="Current Password"
-                value={pwForm.currentPassword}
-                onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="New Password (min 6 chars)"
-                value={pwForm.newPassword}
-                onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Current Password *</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Enter your existing password"
+                  value={pwForm.currentPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">New Password * (min 6 chars)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Enter new password"
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
               <button type="submit" className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
                 Update Password
               </button>

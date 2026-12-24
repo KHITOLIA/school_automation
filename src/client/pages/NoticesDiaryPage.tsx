@@ -153,35 +153,45 @@ export const NoticesDiaryPage: React.FC = () => {
           </div>
 
           {form.targetType === 'class' && (
-            <select
-              value={form.classId}
-              onChange={(e) => setForm({ ...form, classId: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} {c.section}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Target Class &amp; Section *</label>
+              <select
+                value={form.classId}
+                onChange={(e) => setForm({ ...form, classId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              >
+                <option value="">{classes.length === 0 ? 'Create a class first' : 'Select Class & Section'}</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.section}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
 
-          <input
-            required
-            placeholder="Title (e.g. Saturday PTM Schedule / Winter Holiday)"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Notice / Diary Title *</label>
+            <input
+              required
+              placeholder="e.g. Saturday PTM Schedule / Winter Holiday"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
 
-          <textarea
-            required
-            rows={4}
-            placeholder="Write the diary note, holiday details, or PTM instructions..."
-            value={form.content}
-            onChange={(e) => setForm({ ...form, content: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Message Details (Sent on WhatsApp) *</label>
+            <textarea
+              required
+              rows={4}
+              placeholder="Write the full diary note, holiday details, or PTM instructions for parents..."
+              value={form.content}
+              onChange={(e) => setForm({ ...form, content: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Event / Holiday / PTM Date (Optional)</label>
@@ -213,13 +223,16 @@ export const NoticesDiaryPage: React.FC = () => {
               Schedule automated dispatch
             </label>
             {!form.sendNow && (
-              <input
-                type="datetime-local"
-                required
-                value={form.scheduledFor}
-                onChange={(e) => setForm({ ...form, scheduledFor: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Scheduled Date &amp; Time *</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={form.scheduledFor}
+                  onChange={(e) => setForm({ ...form, scheduledFor: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                />
+              </div>
             )}
           </div>
 

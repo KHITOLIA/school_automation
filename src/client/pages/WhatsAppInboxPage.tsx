@@ -224,22 +224,27 @@ export const WhatsAppInboxPage: React.FC = () => {
             })}
           </div>
 
-          <form onSubmit={handleStaffReply} className="p-3 border-t border-slate-200 bg-white flex gap-2">
-            <input
-              type="text"
-              value={staffReply}
-              onChange={(e) => setStaffReply(e.target.value)}
-              placeholder="Send manual staff WhatsApp reply..."
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-emerald-600"
-            />
-            <button
-              type="submit"
-              disabled={replySending || !selectedPhone || !staffReply.trim()}
-              className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <Send className="w-3.5 h-3.5" />
-              Reply
-            </button>
+          <form onSubmit={handleStaffReply} className="p-3 border-t border-slate-200 bg-white space-y-1.5">
+            <label className="block text-[10px] font-semibold text-slate-500">
+              Manual Staff Reply (Sends directly to parent&apos;s WhatsApp)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={staffReply}
+                onChange={(e) => setStaffReply(e.target.value)}
+                placeholder="Type your reply to the parent..."
+                className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-emerald-600"
+              />
+              <button
+                type="submit"
+                disabled={replySending || !selectedPhone || !staffReply.trim()}
+                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Reply
+              </button>
+            </div>
           </form>
         </div>
 
@@ -249,9 +254,10 @@ export const WhatsAppInboxPage: React.FC = () => {
             <div className="flex items-center gap-2 min-w-0">
               <Smartphone className="w-4 h-4 text-emerald-700 shrink-0" />
               <div className="min-w-0">
-                <div className="text-[11px] font-bold text-slate-800">Testing as Parent Number</div>
+                <label className="block text-[11px] font-bold text-slate-800">Simulated Parent WhatsApp Number</label>
                 <input
                   type="text"
+                  placeholder="e.g. +919900112233"
                   value={simPhone}
                   onChange={(e) => setSimPhone(e.target.value)}
                   className="text-xs font-mono text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5 w-36 mt-0.5"

@@ -221,31 +221,40 @@ export const StudentsPage: React.FC = () => {
       )}
 
       {canManage && showAddClass && (
-        <form onSubmit={handleAddClass} className="bg-white rounded-2xl border border-slate-200 p-4 grid sm:grid-cols-4 gap-3">
-          <input
-            required
-            placeholder="Class Name (e.g. Class 7)"
-            value={classForm.name}
-            onChange={(e) => setClassForm({ ...classForm, name: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            required
-            placeholder="Section (e.g. A)"
-            value={classForm.section}
-            onChange={(e) => setClassForm({ ...classForm, section: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            placeholder="Class Teacher Name"
-            value={classForm.classTeacherName}
-            onChange={(e) => setClassForm({ ...classForm, classTeacherName: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
+        <form onSubmit={handleAddClass} className="bg-white rounded-2xl border border-slate-200 p-4 grid sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class Name *</label>
+            <input
+              required
+              placeholder="e.g. Class 7"
+              value={classForm.name}
+              onChange={(e) => setClassForm({ ...classForm, name: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Section *</label>
+            <input
+              required
+              placeholder="e.g. A, B, or C"
+              value={classForm.section}
+              onChange={(e) => setClassForm({ ...classForm, section: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class Teacher Name (Optional)</label>
+            <input
+              placeholder="e.g. Mrs. Anita Sharma"
+              value={classForm.classTeacherName}
+              onChange={(e) => setClassForm({ ...classForm, classTeacherName: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
           <button
             type="submit"
             disabled={savingClass}
-            className="rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2 cursor-pointer disabled:opacity-60"
+            className="rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 cursor-pointer disabled:opacity-60"
           >
             {savingClass ? 'Creating...' : 'Create Class'}
           </button>
@@ -263,14 +272,19 @@ export const StudentsPage: React.FC = () => {
               <Download className="w-3.5 h-3.5" /> Download Sample CSV
             </a>
           </div>
-          <textarea
-            rows={5}
-            required
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            placeholder="admission_no,roll_no,full_name,class_name,section,parent_name,parent_whatsapp,parent_email,transport_opted,transport_route,monthly_fee_amount"
-            className="w-full rounded-lg border border-slate-300 p-3 font-mono text-xs"
-          />
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              CSV Data (Header + Student Rows) * — Required columns: full_name, parent_whatsapp, class_name
+            </label>
+            <textarea
+              rows={5}
+              required
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder="admission_no,roll_no,full_name,class_name,section,parent_name,parent_whatsapp,parent_email,transport_opted,transport_route,monthly_fee_amount"
+              className="w-full rounded-lg border border-slate-300 p-3 font-mono text-xs"
+            />
+          </div>
           <div className="flex justify-end">
             <button
               type="submit"
@@ -297,71 +311,92 @@ export const StudentsPage: React.FC = () => {
               </button>
             </div>
           )}
-          <div className="grid sm:grid-cols-4 gap-3">
-            <input
-              required
-              placeholder="Admission No (e.g. DHPS-2699)"
-              value={studentForm.admissionNo}
-              onChange={(e) => setStudentForm({ ...studentForm, admissionNo: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              placeholder="Roll No"
-              value={studentForm.rollNo}
-              onChange={(e) => setStudentForm({ ...studentForm, rollNo: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              required
-              minLength={2}
-              placeholder="Student Full Name"
-              value={studentForm.fullName}
-              onChange={(e) => setStudentForm({ ...studentForm, fullName: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <select
-              required
-              value={studentForm.classId}
-              onChange={(e) => setStudentForm({ ...studentForm, classId: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            >
-              <option value="">
-                {classes.length === 0 ? 'No classes yet — create a class first' : 'Select Class & Section'}
-              </option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} {c.section}
+          <div className="grid sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admission No * (Unique ID)</label>
+              <input
+                required
+                placeholder="e.g. DHPS-2699"
+                value={studentForm.admissionNo}
+                onChange={(e) => setStudentForm({ ...studentForm, admissionNo: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Roll No (Optional)</label>
+              <input
+                placeholder="e.g. 12"
+                value={studentForm.rollNo}
+                onChange={(e) => setStudentForm({ ...studentForm, rollNo: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Student Full Name *</label>
+              <input
+                required
+                minLength={2}
+                placeholder="e.g. Aarav Verma"
+                value={studentForm.fullName}
+                onChange={(e) => setStudentForm({ ...studentForm, fullName: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class &amp; Section *</label>
+              <select
+                required
+                value={studentForm.classId}
+                onChange={(e) => setStudentForm({ ...studentForm, classId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              >
+                <option value="">
+                  {classes.length === 0 ? 'No classes yet — create a class first' : 'Select Class & Section'}
                 </option>
-              ))}
-            </select>
-            <input
-              required
-              minLength={2}
-              placeholder="Parent Name"
-              value={studentForm.parentName}
-              onChange={(e) => setStudentForm({ ...studentForm, parentName: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              required
-              minLength={8}
-              placeholder="Parent WhatsApp (+9198...)"
-              value={studentForm.parentWhatsapp}
-              onChange={(e) => setStudentForm({ ...studentForm, parentWhatsapp: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              type="number"
-              min={0}
-              placeholder="Monthly Fee (₹)"
-              value={studentForm.monthlyFeeAmount}
-              onChange={(e) => setStudentForm({ ...studentForm, monthlyFeeAmount: Number(e.target.value) })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.section}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Parent / Guardian Name *</label>
+              <input
+                required
+                minLength={2}
+                placeholder="e.g. Rajesh Verma"
+                value={studentForm.parentName}
+                onChange={(e) => setStudentForm({ ...studentForm, parentName: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Parent WhatsApp Number * (With +91)</label>
+              <input
+                required
+                minLength={8}
+                placeholder="e.g. +919876543210"
+                value={studentForm.parentWhatsapp}
+                onChange={(e) => setStudentForm({ ...studentForm, parentWhatsapp: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Monthly Tuition Fee (₹)</label>
+              <input
+                type="number"
+                min={0}
+                placeholder="e.g. 4500"
+                value={studentForm.monthlyFeeAmount}
+                onChange={(e) => setStudentForm({ ...studentForm, monthlyFeeAmount: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
             <button
               type="submit"
               disabled={savingStudent}
-              className="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold py-2 cursor-pointer disabled:opacity-60"
+              className="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold py-2.5 cursor-pointer disabled:opacity-60"
             >
               {savingStudent ? 'Saving...' : 'Save Student'}
             </button>
