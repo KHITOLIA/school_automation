@@ -3,6 +3,7 @@ const USER_KEY = 'edupulse_user';
 const SERVER_URL_KEY = 'edupulse_server_url';
 
 export const DEFAULT_MOBILE_SERVER_URL = 'https://edupulse-school-automation-production.up.railway.app';
+export const ANDROID_APK_WORKFLOW_URL = 'https://github.com/KHITOLIA/school_automation/actions/workflows/android-apk.yml';
 
 export function isNativeApp(): boolean {
   if (typeof window === 'undefined') return false;
@@ -11,6 +12,61 @@ export function isNativeApp(): boolean {
     return true;
   }
   return window.location.protocol === 'capacitor:';
+}
+
+export function isPwaStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      (window.navigator as any).standalone ||
+      isNativeApp()
+  );
+}
+
+let deferredInstallPrompt: any = null;
+let pwaCaptureInitialized = false;
+const installListeners = new Set<(prompt: any) => void>();
+
+function notifyInstallListeners() {
+  for (const cb of installListeners) {
+    try {
+      cb(deferredInstallPrompt);
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+/** Captures Chrome's early beforeinstallprompt event before React mounts. */
+export function initPwaInstallCapture(): void {
+  if (typeof window === 'undefined' || pwaCaptureInitialized) return;
+  pwaCaptureInitialized = true;
+  window.addEventListener('beforeinstallprompt', (e: any) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    notifyInstallListeners();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    notifyInstallListeners();
+  });
+}
+
+export function getDeferredInstallPrompt(): any {
+  return deferredInstallPrompt;
+}
+
+export function clearDeferredInstallPrompt(): void {
+  deferredInstallPrompt = null;
+  notifyInstallListeners();
+}
+
+export function subscribeInstallPrompt(cb: (prompt: any) => void): () => void {
+  installListeners.add(cb);
+  cb(deferredInstallPrompt);
+  return () => {
+    installListeners.delete(cb);
+  };
 }
 
 export function getApiBaseUrl(): string {

@@ -104,6 +104,7 @@ export const PublicAdmissionForm: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Student Full Name *</label>
                 <input
                   required
+                  placeholder="e.g. Aarav Sharma"
                   value={form.studentName}
                   onChange={(e) => setForm({ ...form, studentName: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -113,6 +114,7 @@ export const PublicAdmissionForm: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Class Applying For *</label>
                 <input
                   required
+                  placeholder="e.g. Class 4"
                   value={form.applyingClass}
                   onChange={(e) => setForm({ ...form, applyingClass: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -122,6 +124,7 @@ export const PublicAdmissionForm: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Parent / Guardian Name *</label>
                 <input
                   required
+                  placeholder="e.g. Rajesh Sharma"
                   value={form.parentName}
                   onChange={(e) => setForm({ ...form, parentName: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -150,6 +153,7 @@ export const PublicAdmissionForm: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Parent Email</label>
                 <input
                   type="email"
+                  placeholder="e.g. rajesh.sharma@gmail.com"
                   value={form.parentEmail}
                   onChange={(e) => setForm({ ...form, parentEmail: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -158,6 +162,7 @@ export const PublicAdmissionForm: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Previous School (if any)</label>
                 <input
+                  placeholder="e.g. St. Xavier High School"
                   value={form.previousSchool}
                   onChange={(e) => setForm({ ...form, previousSchool: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"

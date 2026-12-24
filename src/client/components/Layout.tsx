@@ -13,13 +13,13 @@ import {
   Menu,
   MessageSquareText,
   Settings,
-  Smartphone,
   UserPlus,
   Users,
   X,
   Zap,
 } from 'lucide-react';
-import { clearAuth, getStoredUser, api, isNativeApp } from '../lib/api';
+import { clearAuth, getStoredUser, api } from '../lib/api';
+import { InstallAppButton } from '../components/InstallAppButton';
 
 type UserRole = 'admin' | 'teacher' | 'admission' | 'accounts';
 
@@ -67,37 +67,13 @@ export const Layout: React.FC = () => {
     recentFailures?: Array<{ id: number; category: string; phone_last4: string; error_message: string }>;
   } | null>(null);
   const [hideFailureAlert, setHideFailureAlert] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<any>(null);
-  const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
     api
       .get('/api/whatsapp/status')
       .then((res) => setWaStatus(res))
       .catch(() => {});
-
-    const standalone =
-      window.matchMedia?.('(display-mode: standalone)')?.matches ||
-      Boolean((window.navigator as any).standalone) ||
-      isNativeApp();
-    setIsStandalone(standalone);
-
-    const onBeforeInstall = (e: any) => {
-      e.preventDefault();
-      setInstallPrompt(e);
-    };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
-
-  const handleInstallPwa = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice?.outcome === 'accepted') {
-      setInstallPrompt(null);
-    }
-  };
 
   const roleItems = navGroups.flatMap((g) =>
     g.items.filter((item) => !user?.role || item.roles.includes(user.role))
@@ -249,16 +225,7 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {!isStandalone && installPrompt && (
-              <button
-                type="button"
-                onClick={handleInstallPwa}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>Install</span>
-              </button>
-            )}
+            <InstallAppButton variant="header" />
             {(user?.role === 'admin' || user?.role === 'accounts') && (
               <button
                 onClick={handleRunAutomations}

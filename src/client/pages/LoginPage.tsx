@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api, DEFAULT_MOBILE_SERVER_URL, getApiBaseUrl, isNativeApp, saveAuth, setCustomServerUrl } from '../lib/api';
+import { InstallAppButton } from '../components/InstallAppButton';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -133,8 +134,8 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        {!needsSetup && (
-          <div className="mt-8 pt-5 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
+        <div className="mt-8 pt-5 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
+          {!needsSetup && (
             <Link
               to="/apply"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-500 transition"
@@ -142,8 +143,9 @@ export const LoginPage: React.FC = () => {
               <FileText className="w-3.5 h-3.5 text-emerald-400" />
               Public Parent Admission Form
             </Link>
-          </div>
-        )}
+          )}
+          <InstallAppButton variant="dark" />
+        </div>
       </div>
 
       {/* Right Card */}
