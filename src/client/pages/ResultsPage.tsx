@@ -135,7 +135,7 @@ export const ResultsPage: React.FC = () => {
       )}
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
-        <form onSubmit={handleSaveMarks} className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+        <form onSubmit={handleSaveMarks} className="lg:col-span-5 min-w-0 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <Award className="w-4 h-4 text-emerald-700" />

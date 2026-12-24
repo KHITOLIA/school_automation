@@ -455,7 +455,7 @@ export const SettingsPage: React.FC = () => {
 
       {tab === 'whatsapp' && (
         <form onSubmit={handleSave} className="grid lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+          <div className="lg:col-span-7 min-w-0 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <Shield className="w-4 h-4 text-emerald-700" />
               WhatsApp Provider Credentials & Scheduler
@@ -648,7 +648,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Webhook & Meta Setup Steps + Live Connection Test */}
-          <div className="lg:col-span-5 space-y-5">
+          <div className="lg:col-span-5 min-w-0 space-y-5">
             <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <Send className="w-4 h-4 text-emerald-700" />
@@ -742,7 +742,7 @@ export const SettingsPage: React.FC = () => {
 
       {tab === 'staff' && (
         <div className="grid lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-4 space-y-5">
+          <div className="lg:col-span-4 min-w-0 space-y-5">
             <form onSubmit={handleAddStaff} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <Users className="w-4 h-4 text-emerald-700" />
@@ -829,7 +829,7 @@ export const SettingsPage: React.FC = () => {
             </form>
           </div>
 
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+          <div className="lg:col-span-8 min-w-0 bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px]">
                 <tr>

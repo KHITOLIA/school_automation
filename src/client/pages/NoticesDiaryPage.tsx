@@ -124,13 +124,13 @@ export const NoticesDiaryPage: React.FC = () => {
             Publish Diary / Notice / PTM
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
               <select
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-xs"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>

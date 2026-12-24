@@ -129,7 +129,7 @@ export const WhatsAppInboxPage: React.FC = () => {
 
       <div className="grid xl:grid-cols-12 gap-5 items-start">
         {/* Left: Conversation Threads */}
-        <div className="xl:col-span-3 bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+        <div className="xl:col-span-3 min-w-0 bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200/80 bg-slate-50/70 flex items-center justify-between">
             <span className="text-xs font-bold text-slate-700">Recent Chats ({threads.length})</span>
           </div>

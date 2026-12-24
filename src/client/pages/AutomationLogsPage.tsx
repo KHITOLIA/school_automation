@@ -87,7 +87,7 @@ export const AutomationLogsPage: React.FC = () => {
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+        <div className="lg:col-span-8 min-w-0 bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px]">
               <tr>

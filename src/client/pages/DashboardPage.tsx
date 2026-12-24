@@ -212,7 +212,7 @@ export const DashboardPage: React.FC = () => {
       {/* Main Split Grid */}
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Recent WhatsApp Stream */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-5">
+        <div className="lg:col-span-2 min-w-0 bg-white rounded-2xl border border-slate-200/80 p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Live WhatsApp Automation Stream</h2>
