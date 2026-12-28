@@ -1,5 +1,6 @@
 {
-  "name": "EduPulse AI — School Automation",
+  "id": "/?v=5",
+  "name": "EduPulse AI",
   "short_name": "EduPulse",
   "description": "Mobile school staff app for Daily Homework, Students, Exams, Notices, Marks Cards & WhatsApp Automation.",
   "start_url": "/",
