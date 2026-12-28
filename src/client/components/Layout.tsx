@@ -66,7 +66,10 @@ export const Layout: React.FC = () => {
     configured: boolean;
     recentFailures?: Array<{ id: number; category: string; phone_last4: string; error_message: string }>;
   } | null>(null);
-  const [hideFailureAlert, setHideFailureAlert] = useState(false);
+  const [dismissedFailureId, setDismissedFailureId] = useState<number>(() => {
+    const raw = localStorage.getItem('edupulse_dismissed_wa_failure_id');
+    return raw ? Number(raw) || 0 : 0;
+  });
 
   useEffect(() => {
     api
@@ -74,6 +77,10 @@ export const Layout: React.FC = () => {
       .then((res) => setWaStatus(res))
       .catch(() => {});
   }, []);
+
+  const latestFailure = waStatus?.recentFailures?.[0];
+  const showFailureAlert =
+    user?.role === 'admin' && Boolean(latestFailure && latestFailure.id > dismissedFailureId);
 
   const roleItems = navGroups.flatMap((g) =>
     g.items.filter((item) => !user?.role || item.roles.includes(user.role))
@@ -249,13 +256,21 @@ export const Layout: React.FC = () => {
           </div>
         )}
 
-        {!hideFailureAlert && waStatus?.recentFailures && waStatus.recentFailures.length > 0 && (
+        {showFailureAlert && latestFailure && (
           <div className="mx-4 lg:mx-8 mt-4 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-medium flex items-center justify-between gap-3">
             <span>
-              ⚠️ <strong>Recent WhatsApp Delivery Failed</strong> (to *{waStatus.recentFailures[0].phone_last4}):{' '}
-              {waStatus.recentFailures[0].error_message || 'Check School & API Setup / Twilio Sandbox join status.'}
+              ⚠️ <strong>Recent WhatsApp Delivery Failed</strong> (to *{latestFailure.phone_last4}):{' '}
+              {latestFailure.error_message || 'Check School & API Setup / Twilio Sandbox join status.'}
             </span>
-            <button onClick={() => setHideFailureAlert(true)} className="text-rose-500 hover:text-rose-800 shrink-0 cursor-pointer">
+            <button
+              type="button"
+              onClick={() => {
+                setDismissedFailureId(latestFailure.id);
+                localStorage.setItem('edupulse_dismissed_wa_failure_id', String(latestFailure.id));
+              }}
+              title="Dismiss alert"
+              className="text-rose-500 hover:text-rose-800 shrink-0 cursor-pointer"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>

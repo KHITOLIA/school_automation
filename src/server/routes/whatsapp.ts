@@ -247,11 +247,23 @@ router.get('/whatsapp/status', requireAuth, async (_req, res) => {
         : false;
 
   const recentFailures = await db.query(
-    `SELECT id, category, contact_name, right(phone, 4) AS phone_last4, provider, error_message, created_at
-     FROM whatsapp_messages
-     WHERE direction = 'outbound' AND delivery_status = 'failed'
-     ORDER BY created_at DESC, id DESC
-     LIMIT 5`
+    `SELECT m.id, m.category, m.contact_name, right(m.phone, 4) AS phone_last4, m.provider, m.error_message, m.created_at
+     FROM whatsapp_messages m
+     WHERE m.direction = 'outbound'
+       AND m.delivery_status = 'failed'
+       AND m.provider = $1
+       AND m.created_at >= NOW() - INTERVAL '24 hours'
+       AND NOT EXISTS (
+         SELECT 1 FROM whatsapp_messages ok
+         WHERE ok.phone = m.phone
+           AND ok.direction = 'outbound'
+           AND ok.delivery_status != 'failed'
+           AND ok.provider = $1
+           AND ok.id > m.id
+       )
+     ORDER BY m.created_at DESC, m.id DESC
+     LIMIT 5`,
+    [waConfig.provider]
   );
 
   res.json({
