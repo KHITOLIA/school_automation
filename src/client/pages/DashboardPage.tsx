@@ -6,9 +6,12 @@ import {
   Bell,
   BookOpen,
   CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
   CreditCard,
   MessageSquareText,
   Send,
+  ShieldCheck,
   Sparkles,
   UserPlus,
   Users,
@@ -60,7 +63,7 @@ export const DashboardPage: React.FC = () => {
   const canRunScheduler = isAdmin || role === 'accounts';
   const canViewAcademics = isAdmin || role === 'teacher';
 
-  const { stats, school, upcomingExams, recentInquiries, recentMessages, recentRuns } = data;
+  const { stats, school, upcomingExams, recentInquiries, recentMessages, recentRuns, complianceSummary } = data;
 
   const cards = [
     {
@@ -88,6 +91,15 @@ export const DashboardPage: React.FC = () => {
       icon: BookOpen,
       tone: 'bg-sky-50 text-sky-700',
       to: '/homework',
+      roles: ['teacher'],
+    },
+    {
+      label: 'Pending Leave Requests',
+      value: stats.pendingLeaves || 0,
+      sub: 'Parent leave notes awaiting review',
+      icon: ClipboardCheck,
+      tone: 'bg-amber-50 text-amber-700',
+      to: '/attendance',
       roles: ['teacher'],
     },
     {
@@ -131,11 +143,13 @@ export const DashboardPage: React.FC = () => {
   const quickActions = [
     { to: '/whatsapp', label: 'WhatsApp Bot & Inbox', icon: MessageSquareText, desc: 'Test admission bot & chats', roles: ['admission'] },
     { to: '/admissions', label: 'Admission Leads', icon: UserPlus, desc: 'Track inquiries & forms', roles: ['admission'] },
+    { to: '/attendance', label: 'Daily Attendance', icon: ClipboardCheck, desc: stats.pendingLeaves > 0 ? `${stats.pendingLeaves} pending leave reqs` : 'Roll call & absentee alerts', roles: ['admin', 'teacher'] },
     { to: '/homework', label: 'Send Homework', icon: BookOpen, desc: 'Auto-notify class parents', roles: ['admin', 'teacher'] },
     { to: '/exams', label: 'Exam & Worksheets', icon: CalendarClock, desc: 'Dates, syllabus & PDFs', roles: ['admin', 'teacher'] },
     { to: '/notices', label: 'Diary & Notices', icon: Bell, desc: 'PTM, holidays & events', roles: ['admin', 'teacher'] },
     { to: '/results', label: 'Publish Marks', icon: Award, desc: 'Report cards on WhatsApp', roles: ['admin', 'teacher'] },
     { to: '/fees', label: 'Fee Reminders', icon: Send, desc: 'Due alerts & receipts', roles: ['admin', 'accounts'] },
+    { to: '/gate-pass', label: 'Early Pickup & Gate', icon: ShieldCheck, desc: 'Digital gate pass & parent alert', roles: ['admin', 'admission', 'teacher'] },
     { to: '/logs', label: 'Automation Logs', icon: Zap, desc: 'Audit scheduled dispatches', roles: ['accounts'] },
   ].filter((q) => q.roles.includes(role));
 
@@ -265,6 +279,75 @@ export const DashboardPage: React.FC = () => {
           </Link>
         ))}
       </div>
+
+      {/* Principal Daily Compliance Tracker (Admin only) */}
+      {isAdmin && Array.isArray(complianceSummary) && complianceSummary.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Today&apos;s Class Compliance Check</h2>
+              <p className="text-xs text-slate-500">
+                Daily attendance marking and homework upload status across classes{stats.pendingLeaves > 0 ? ` · ${stats.pendingLeaves} leave request(s) pending` : ''}
+              </p>
+            </div>
+            <Link to="/attendance" className="text-xs font-semibold text-emerald-700 hover:underline shrink-0">
+              Open Attendance &amp; Leaves →
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pr-3 font-semibold">Class &amp; Section</th>
+                  <th className="py-2 px-3 font-semibold">Students</th>
+                  <th className="py-2 px-3 font-semibold">Attendance Today</th>
+                  <th className="py-2 pl-3 font-semibold">Homework Today</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {complianceSummary.map((row: any) => (
+                  <tr key={row.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 pr-3">
+                      <div className="font-bold text-slate-900">
+                        {row.name} {row.section}
+                      </div>
+                      {row.class_teacher_name && (
+                        <div className="text-[11px] text-slate-500">{row.class_teacher_name}</div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600 tabular-nums">{row.student_count}</td>
+                    <td className="py-2.5 px-3">
+                      {Number(row.attendance_marked) > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Marked ({row.attendance_marked}
+                          {Number(row.absent_count) > 0 ? ` · ${row.absent_count} absent` : ''})
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[11px]">
+                          Pending
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pl-3">
+                      {Number(row.homework_today) > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
+                          <CheckCircle2 className="w-3 h-3" />
+                          {row.homework_today} Posted
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px]">
+                          None yet
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Main Split Grid */}
       <div className={`grid ${isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-6`}>

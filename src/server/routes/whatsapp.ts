@@ -355,9 +355,20 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
   const canViewAdmissions = isAdmin || role === 'admission';
   const canViewFees = isAdmin || role === 'accounts';
   const canViewAcademics = isAdmin || role === 'teacher';
+  const todayStr = new Date().toISOString().slice(0, 10);
 
-  const [studentsCount, inquiriesStats, feeStats, waStats, upcomingExams, recentInquiries, recentMessages, recentRuns] =
-    await Promise.all([
+  const [
+    studentsCount,
+    inquiriesStats,
+    feeStats,
+    waStats,
+    upcomingExams,
+    recentInquiries,
+    recentMessages,
+    recentRuns,
+    pendingLeavesRow,
+    complianceRes,
+  ] = await Promise.all([
       role === 'teacher'
         ? db.queryOne<{ total: string }>(
             `SELECT COUNT(*)::text AS total
@@ -439,6 +450,37 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
       canViewFees
         ? db.query(`SELECT * FROM automation_runs WHERE school_id = $1 ORDER BY created_at DESC LIMIT 5`, [sid])
         : Promise.resolve({ rows: [] }),
+      role === 'teacher'
+        ? db.queryOne<{ total: string }>(
+            `SELECT COUNT(*)::text AS total
+             FROM leave_requests lr
+             JOIN teacher_classes tc ON tc.school_id = lr.school_id AND tc.class_id = lr.class_id AND tc.teacher_id = $2
+             WHERE lr.school_id = $1 AND lr.status = 'pending'`,
+            [sid, req.user!.id]
+          )
+        : isAdmin
+          ? db.queryOne<{ total: string }>(
+              `SELECT COUNT(*)::text AS total FROM leave_requests WHERE school_id = $1 AND status = 'pending'`,
+              [sid]
+            )
+          : Promise.resolve(null),
+      isAdmin
+        ? db.query(
+            `SELECT c.id, c.name, c.section, c.class_teacher_name,
+                    COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'active')::int AS student_count,
+                    COUNT(DISTINCT a.id) FILTER (WHERE a.attendance_date = $2)::int AS attendance_marked,
+                    COUNT(DISTINCT a.id) FILTER (WHERE a.attendance_date = $2 AND a.status = 'absent')::int AS absent_count,
+                    COUNT(DISTINCT h.id) FILTER (WHERE h.created_at::date = $2::date)::int AS homework_today
+             FROM classes c
+             LEFT JOIN students s ON s.class_id = c.id AND s.school_id = c.school_id
+             LEFT JOIN attendance_records a ON a.class_id = c.id AND a.school_id = c.school_id
+             LEFT JOIN homework h ON h.class_id = c.id AND h.school_id = c.school_id
+             WHERE c.school_id = $1
+             GROUP BY c.id
+             ORDER BY c.display_order ASC, c.name ASC, c.section ASC`,
+            [sid, todayStr]
+          )
+        : Promise.resolve({ rows: [] }),
     ]);
 
   const school = await db.queryOne<{ school_name: string; whatsapp_provider: string; scheduler_enabled: boolean; slug: string }>(
@@ -461,11 +503,13 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
       whatsappInbound: isAdmin ? Number(waStats?.total_inbound || 0) : 0,
       homeworkDispatched: canViewAcademics ? Number(waStats?.homework_sent || 0) : 0,
       autoRemindersSent: canViewFees ? Number(waStats?.reminders_sent || 0) : 0,
+      pendingLeaves: canViewAcademics ? Number(pendingLeavesRow?.total || 0) : 0,
     },
     upcomingExams: upcomingExams.rows,
     recentInquiries: recentInquiries.rows,
     recentMessages: recentMessages.rows,
     recentRuns: recentRuns.rows,
+    complianceSummary: complianceRes.rows,
   });
 });
 

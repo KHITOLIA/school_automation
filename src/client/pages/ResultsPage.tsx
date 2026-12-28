@@ -16,6 +16,7 @@ export const ResultsPage: React.FC = () => {
   ]);
   const [rankInClass, setRankInClass] = useState('');
   const [attendancePct, setAttendancePct] = useState('94');
+  const [attendanceSyncNote, setAttendanceSyncNote] = useState<string | null>(null);
   const [teacherRemarks, setTeacherRemarks] = useState('');
   const [publishAndSend, setPublishAndSend] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -32,6 +33,31 @@ export const ResultsPage: React.FC = () => {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    if (!studentId) {
+      setAttendanceSyncNote(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .get(`/api/attendance/summary?studentId=${studentId}`)
+      .then((res) => {
+        if (cancelled) return;
+        if (res && Number(res.totalDays) > 0 && res.attendancePct !== null && res.attendancePct !== undefined) {
+          setAttendancePct(String(res.attendancePct));
+          setAttendanceSyncNote(`Auto-synced from ${res.attendedDays}/${res.totalDays} attendance days (${res.attendancePct}%)`);
+        } else {
+          setAttendanceSyncNote(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAttendanceSyncNote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId]);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -228,6 +254,9 @@ export const ResultsPage: React.FC = () => {
                 onChange={(e) => setAttendancePct(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
+              {attendanceSyncNote && (
+                <p className="text-[10px] text-emerald-700 font-semibold mt-1">{attendanceSyncNote}</p>
+              )}
             </div>
           </div>
 

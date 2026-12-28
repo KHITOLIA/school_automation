@@ -303,10 +303,23 @@ export async function handleIncomingWhatsAppMessage(opts: {
   const lower = body.toLowerCase();
   const settings = await getSchoolSettings(opts.schoolId);
 
-  const knownStudent = await db.queryOne<{ id: number; full_name: string; parent_name: string }>(
-    'SELECT id, full_name, parent_name FROM students WHERE school_id = $1 AND parent_whatsapp = $2 LIMIT 1',
+  const knownStudentsRes = await db.query<{
+    id: number;
+    full_name: string;
+    class_id: number;
+    parent_name: string;
+    class_name: string;
+    class_section: string;
+  }>(
+    `SELECT s.id, s.full_name, s.class_id, s.parent_name, c.name AS class_name, c.section AS class_section
+     FROM students s
+     JOIN classes c ON c.id = s.class_id
+     WHERE s.school_id = $1 AND s.parent_whatsapp = $2 AND s.status = 'active'
+     ORDER BY s.id ASC`,
     [opts.schoolId, phone]
   );
+  const knownStudents = knownStudentsRes.rows;
+  const knownStudent = knownStudents[0] || null;
 
   const inboundMessage = (await db.queryOne<WhatsAppMessageRow>(
     `INSERT INTO whatsapp_messages (
@@ -476,6 +489,41 @@ export async function handleIncomingWhatsAppMessage(opts: {
       outboundReplies.push(alertMsg);
     }
 
+    return { inboundMessage, outboundReplies };
+  }
+
+  const wantsLeave =
+    knownStudents.length > 0 &&
+    /\b(leave|absent|sick|fever|unwell|chutti|chhutti|holiday\s+request|not coming|won't attend|wont attend|medical)\b/i.test(
+      lower
+    );
+
+  if (wantsLeave) {
+    const isTomorrow = /\btomorrow|kal\b/i.test(lower);
+    const targetDate = new Date(Date.now() + (isTomorrow ? 86400000 : 0)).toISOString().slice(0, 10);
+    const targetStudent =
+      knownStudents.find((s) => lower.includes(s.full_name.split(' ')[0].toLowerCase())) || knownStudents[0];
+
+    const leaveRow = await db.queryOne<{ id: number }>(
+      `INSERT INTO leave_requests (
+        school_id, student_id, class_id, parent_phone, parent_name, from_date, to_date, reason, status, source
+      ) VALUES ($1, $2, $3, $4, $5, $6, $6, $7, 'pending', 'whatsapp')
+      RETURNING id`,
+      [opts.schoolId, targetStudent.id, targetStudent.class_id, phone, targetStudent.parent_name, targetDate, body.slice(0, 240)]
+    );
+
+    await sendReply(
+      [
+        `📝 *Leave Request Logged (#LV-${leaveRow?.id || ''})*`,
+        '',
+        `Dear *${targetStudent.parent_name}*,`,
+        `We have forwarded your leave request for *${targetStudent.full_name}* (*${targetStudent.class_name} ${targetStudent.class_section}*) for *${targetDate}* to their Class Teacher for approval.`,
+        `📌 *Note*: "${body.slice(0, 160)}"`,
+        '',
+        `You will receive an automatic WhatsApp confirmation once the teacher reviews it.`,
+      ].join('\n'),
+      'leave_request'
+    );
     return { inboundMessage, outboundReplies };
   }
 

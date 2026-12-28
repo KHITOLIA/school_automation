@@ -283,3 +283,42 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
 
   return inserted!;
 }
+
+export interface DispatchBatchSummary {
+  attempted: number;
+  sentCount: number;
+  simulatorCount: number;
+  failedCount: number;
+  provider: string;
+  errors: Array<{ phone: string; error: string }>;
+  warning: string | null;
+}
+
+export function summarizeDispatches(messages: WhatsAppMessageRow[], provider: string): DispatchBatchSummary {
+  const sentCount = messages.filter((m) => m.delivery_status === 'sent' && m.provider !== 'simulator').length;
+  const simulatorCount = messages.filter((m) => m.provider === 'simulator').length;
+  const failed = messages.filter((m) => m.delivery_status === 'failed');
+  const errors = failed.map((m) => ({
+    phone: m.phone,
+    error: m.error_message || 'Delivery failed',
+  }));
+
+  let warning: string | null = null;
+  if (failed.length > 0 && sentCount === 0) {
+    warning = `WhatsApp delivery FAILED for ${failed.length} parent(s): ${errors[0].error}`;
+  } else if (failed.length > 0) {
+    warning = `${sentCount} sent, ${failed.length} FAILED (${errors[0].error})`;
+  } else if (simulatorCount > 0 && sentCount === 0) {
+    warning = 'SIMULATOR MODE: Messages were saved only inside the EduPulse portal (not sent to real WhatsApp). Go to School & API Setup and save Meta or Twilio credentials.';
+  }
+
+  return {
+    attempted: messages.length,
+    sentCount,
+    simulatorCount,
+    failedCount: failed.length,
+    provider,
+    errors,
+    warning,
+  };
+}

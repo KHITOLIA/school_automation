@@ -21,6 +21,8 @@ import noticesRoutes from './routes/notices.js';
 import resultsRoutes from './routes/results.js';
 import feesRoutes from './routes/fees.js';
 import whatsappRoutes from './routes/whatsapp.js';
+import attendanceRoutes from './routes/attendance.js';
+import gatePassRoutes from './routes/gatePass.js';
 
 async function bootstrap() {
   await initDatabase();
@@ -60,6 +62,8 @@ async function bootstrap() {
   app.use('/api', resultsRoutes);
   app.use('/api', feesRoutes);
   app.use('/api', whatsappRoutes);
+  app.use('/api', attendanceRoutes);
+  app.use('/api', gatePassRoutes);
 
   const clientDist = path.resolve(process.cwd(), 'dist', 'client');
   if (fs.existsSync(clientDist)) {

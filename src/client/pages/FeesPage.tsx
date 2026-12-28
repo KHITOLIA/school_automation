@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, CheckCircle2, CreditCard, Plus, Send } from 'lucide-react';
+import { BellRing, CheckCircle2, CreditCard, ExternalLink, Plus, Send } from 'lucide-react';
 import { api, formatINR } from '../lib/api';
 
 const FEE_STATUS_BADGE: Record<string, string> = {
@@ -299,6 +299,16 @@ export const FeesPage: React.FC = () => {
                     <div className="text-[10px] text-slate-400 mt-0.5">{inv.reminder_count} reminders sent</div>
                   </td>
                   <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                    {inv.receipt_token && (
+                      <a
+                        href={`/receipt/${inv.receipt_token}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Receipt
+                      </a>
+                    )}
                     {balance > 0 ? (
                       <>
                         <button
@@ -316,7 +326,7 @@ export const FeesPage: React.FC = () => {
                       </>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Receipt Sent
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Paid
                       </span>
                     )}
                   </td>

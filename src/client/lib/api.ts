@@ -192,3 +192,40 @@ export function formatDateTime(iso: string | null | undefined): string {
     minute: '2-digit',
   });
 }
+
+export function formatDispatchResult(
+  res: {
+    sentCount?: number;
+    simulatorCount?: number;
+    failedCount?: number;
+    warning?: string | null;
+    errors?: Array<{ phone: string; error: string }>;
+  } | null | undefined,
+  realSentMessage: string
+): { ok: boolean; message: string } {
+  const sent = Number(res?.sentCount || 0);
+  const sim = Number(res?.simulatorCount || 0);
+  const failed = Number(res?.failedCount || 0);
+
+  if (failed > 0 && sent === 0) {
+    const firstErr = res?.errors?.[0]?.error || res?.warning || 'WhatsApp delivery failed.';
+    return {
+      ok: false,
+      message: `WhatsApp failed for ${failed} parent(s): ${firstErr}`,
+    };
+  }
+  if (failed > 0) {
+    const firstErr = res?.errors?.[0]?.error || 'Check Automation Logs.';
+    return {
+      ok: false,
+      message: `Sent to ${sent} parent(s), FAILED for ${failed}: ${firstErr}`,
+    };
+  }
+  if (sim > 0 && sent === 0) {
+    return {
+      ok: true,
+      message: `Saved in Portal Simulator (${sim} parent${sim > 1 ? 's' : ''}) — NOT sent to real WhatsApp because Simulator Mode is active. Configure Twilio or Meta in School & API Setup for real delivery.`,
+    };
+  }
+  return { ok: true, message: realSentMessage };
+}
