@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
+  getPublicBaseUrl,
   getWhatsAppConfig,
   sendWhatsAppMessage,
   summarizeDispatches,
@@ -120,9 +122,9 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
         const invNo = `INV-${Date.now().toString().slice(-5)}-${s.id}`;
         const amount = d.amountDue || s.monthly_fee_amount || 4500;
         const row = await db.queryOne<{ id: number }>(
-          `INSERT INTO fee_invoices (invoice_no, student_id, fee_title, amount_due, due_date, status)
-           VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id`,
-          [invNo, s.id, d.feeTitle.trim(), amount, d.dueDate]
+          `INSERT INTO fee_invoices (invoice_no, receipt_token, student_id, fee_title, amount_due, due_date, status)
+           VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING id`,
+          [invNo, `rcpt_${crypto.randomBytes(5).toString('hex')}`, s.id, d.feeTitle.trim(), amount, d.dueDate]
         );
         createdIds.push(row!.id);
       }
@@ -138,9 +140,9 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
       const invNo = `INV-${Date.now().toString().slice(-6)}`;
       const amount = d.amountDue || student.monthly_fee_amount || 4500;
       const row = await db.queryOne<{ id: number }>(
-        `INSERT INTO fee_invoices (invoice_no, student_id, fee_title, amount_due, due_date, status)
-         VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id`,
-        [invNo, student.id, d.feeTitle.trim(), amount, d.dueDate]
+        `INSERT INTO fee_invoices (invoice_no, receipt_token, student_id, fee_title, amount_due, due_date, status)
+         VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING id`,
+        [invNo, `rcpt_${crypto.randomBytes(5).toString('hex')}`, student.id, d.feeTitle.trim(), amount, d.dueDate]
       );
       createdIds.push(row!.id);
     }
@@ -187,16 +189,18 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
   const payAmt = Number.isFinite(amount) && amount > 0 ? amount : inv.amount_due - inv.amount_paid;
   const newPaid = Math.min(inv.amount_due, inv.amount_paid + payAmt);
   const newStatus = newPaid >= inv.amount_due ? 'paid' : 'partial';
+  const receiptToken = inv.receipt_token || `rcpt_${crypto.randomBytes(5).toString('hex')}`;
 
   const updated = await db.queryOne(
     `UPDATE fee_invoices SET
-      amount_paid = $1, status = $2, payment_method = $3, payment_ref = $4, paid_at = NOW()
-     WHERE id = $5 RETURNING *`,
-    [newPaid, newStatus, paymentMethod, paymentRef, id]
+      amount_paid = $1, status = $2, payment_method = $3, payment_ref = $4, paid_at = NOW(), receipt_token = $5
+     WHERE id = $6 RETURNING *`,
+    [newPaid, newStatus, paymentMethod, paymentRef, receiptToken, id]
   );
 
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const balanceLeft = inv.amount_due - newPaid;
+  const receiptUrl = `${getPublicBaseUrl()}/receipt/${receiptToken}`;
   const receiptMsg = await sendWhatsAppMessage({
     phone: inv.parent_whatsapp,
     contactName: inv.parent_name,
@@ -210,6 +214,9 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
       `💵 *Paid Now*: ₹${payAmt.toLocaleString('en-IN')} (${paymentMethod})`,
       `🔖 *Ref No*: ${paymentRef}`,
       balanceLeft > 0 ? `📌 *Remaining Balance*: ₹${balanceLeft.toLocaleString('en-IN')}` : `🎉 *Status*: Fully Paid — Thank you!`,
+      '',
+      `📄 *View / Print Digital Fee Receipt*:`,
+      receiptUrl,
     ].join('\n'),
   });
   const waConfig = await getWhatsAppConfig();
@@ -240,6 +247,27 @@ router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), async 
   const waConfig = await getWhatsAppConfig();
   const summary = summarizeDispatches(msgs, waConfig.provider);
   res.json({ ok: summary.failedCount === 0, ...summary });
+});
+
+router.get('/public/receipt/:token', async (req, res) => {
+  const invoice = await db.queryOne<any>(
+    `SELECT f.*, s.full_name AS student_name, s.admission_no, s.roll_no, s.parent_name, s.parent_whatsapp,
+            c.name AS class_name, c.section AS class_section
+     FROM fee_invoices f
+     JOIN students s ON s.id = f.student_id
+     JOIN classes c ON c.id = s.class_id
+     WHERE f.receipt_token = $1`,
+    [req.params.token]
+  );
+  if (!invoice) {
+    res.status(404).json({ error: 'Fee receipt not found' });
+    return;
+  }
+
+  const school = await db.queryOne(
+    'SELECT school_name, tagline, address, phone, email, academic_session, principal_name, upi_id FROM school_settings WHERE id = 1'
+  );
+  res.json({ invoice, school });
 });
 
 export default router;

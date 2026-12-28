@@ -211,6 +211,7 @@ export async function runMigrations(): Promise<void> {
     CREATE TABLE IF NOT EXISTS fee_invoices (
       id SERIAL PRIMARY KEY,
       invoice_no TEXT UNIQUE NOT NULL,
+      receipt_token TEXT UNIQUE,
       student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
       fee_title TEXT NOT NULL,
       amount_due INTEGER NOT NULL,
@@ -222,6 +223,52 @@ export async function runMigrations(): Promise<void> {
       paid_at TIMESTAMPTZ,
       last_reminded_at TIMESTAMPTZ,
       reminder_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS attendance_records (
+      id SERIAL PRIMARY KEY,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      attendance_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'present',
+      remarks TEXT,
+      marked_by TEXT NOT NULL,
+      parent_notified BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (student_id, attendance_date)
+    );
+
+    CREATE TABLE IF NOT EXISTS leave_requests (
+      id SERIAL PRIMARY KEY,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      parent_phone TEXT NOT NULL,
+      parent_name TEXT,
+      from_date TEXT NOT NULL,
+      to_date TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      reviewed_by TEXT,
+      review_note TEXT,
+      source TEXT NOT NULL DEFAULT 'whatsapp',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS gate_passes (
+      id SERIAL PRIMARY KEY,
+      pass_code TEXT UNIQUE NOT NULL,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      pickup_by_name TEXT NOT NULL,
+      relation TEXT NOT NULL,
+      pickup_phone TEXT,
+      reason TEXT NOT NULL,
+      pickup_time TEXT NOT NULL,
+      verified_by TEXT NOT NULL,
+      parent_notified BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -258,9 +305,14 @@ export async function runMigrations(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_messages_created ON whatsapp_messages(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_invoices_status ON fee_invoices(status, due_date);
     CREATE INDEX IF NOT EXISTS idx_exams_date ON exams(exam_date);
+    CREATE INDEX IF NOT EXISTS idx_attendance_class_date ON attendance_records(class_id, attendance_date);
+    CREATE INDEX IF NOT EXISTS idx_leave_requests_class_status ON leave_requests(class_id, status);
+    CREATE INDEX IF NOT EXISTS idx_gate_passes_created ON gate_passes(created_at DESC);
 
     ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_name TEXT;
     ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS whatsapp_template_lang TEXT NOT NULL DEFAULT 'en';
     ALTER TABLE school_settings ADD COLUMN IF NOT EXISTS twilio_content_sid TEXT;
+    ALTER TABLE fee_invoices ADD COLUMN IF NOT EXISTS receipt_token TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_fee_invoices_receipt_token ON fee_invoices(receipt_token) WHERE receipt_token IS NOT NULL;
   `);
 }

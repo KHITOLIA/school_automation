@@ -12,10 +12,13 @@ import { ExamsPage } from './pages/ExamsPage';
 import { NoticesDiaryPage } from './pages/NoticesDiaryPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { FeesPage } from './pages/FeesPage';
+import { AttendancePage } from './pages/AttendancePage';
+import { GatePassPage } from './pages/GatePassPage';
 import { AutomationLogsPage } from './pages/AutomationLogsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { PublicAdmissionForm } from './pages/PublicAdmissionForm';
 import { PublicReportCard } from './pages/PublicReportCard';
+import { PublicReceiptPage } from './pages/PublicReceiptPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   if (!getToken()) {
@@ -40,6 +43,7 @@ export const App: React.FC = () => {
         <Route path="/apply" element={<PublicAdmissionForm />} />
         <Route path="/apply/:token" element={<PublicAdmissionForm />} />
         <Route path="/report-card/:token" element={<PublicReportCard />} />
+        <Route path="/receipt/:token" element={<PublicReceiptPage />} />
 
         <Route
           path="/"
@@ -99,10 +103,26 @@ export const App: React.FC = () => {
             }
           />
           <Route
+            path="attendance"
+            element={
+              <RoleRoute roles={['admin', 'teacher']}>
+                <AttendancePage />
+              </RoleRoute>
+            }
+          />
+          <Route
             path="results"
             element={
               <RoleRoute roles={['admin', 'teacher']}>
                 <ResultsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="gate-pass"
+            element={
+              <RoleRoute roles={['admin', 'admission', 'teacher']}>
+                <GatePassPage />
               </RoleRoute>
             }
           />
