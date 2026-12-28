@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
 import { api, formatINR, getStoredUser } from '../lib/api';
+import { MultiSelectDropdown } from '../components/MultiSelectDropdown';
 
 export const StudentsPage: React.FC = () => {
   const user = getStoredUser();
@@ -225,39 +226,17 @@ export const StudentsPage: React.FC = () => {
             </button>
           </div>
           {teachersList.length > 0 && (
-            <div className="pt-2 border-t border-slate-100">
-              <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
-                Assign Teacher Access (Optional — selected teachers can view &amp; manage this class):
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {teachersList.map((t) => {
-                  const checked = classForm.teacherIds.includes(t.id);
-                  return (
-                    <label
-                      key={t.id}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
-                        checked
-                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                          : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setClassForm({
-                            ...classForm,
-                            teacherIds: checked
-                              ? classForm.teacherIds.filter((id) => id !== t.id)
-                              : [...classForm.teacherIds, t.id],
-                          })
-                        }
-                      />
-                      <span>{t.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
+            <div className="pt-2 border-t border-slate-100 max-w-sm">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Assign Teacher Access (Optional)
+              </label>
+              <MultiSelectDropdown
+                options={teachersList.map((t) => ({ id: t.id, label: t.name, sublabel: t.subjects || t.email }))}
+                selectedIds={classForm.teacherIds}
+                onChange={(ids) => setClassForm({ ...classForm, teacherIds: ids })}
+                placeholder="Select teachers to assign..."
+                searchPlaceholder="Search teacher..."
+              />
             </div>
           )}
         </form>
