@@ -266,6 +266,7 @@ export async function runMigrations(): Promise<void> {
       remarks TEXT,
       marked_by TEXT NOT NULL,
       parent_notified BOOLEAN NOT NULL DEFAULT FALSE,
+      locked_leave BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE (student_id, attendance_date)
@@ -345,5 +346,19 @@ export async function runMigrations(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_leaves_school_status ON leave_requests(school_id, status, class_id);
     CREATE INDEX IF NOT EXISTS idx_gate_passes_school_created ON gate_passes(school_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_exams_school_date ON exams(school_id, exam_date);
+    ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS locked_leave BOOLEAN NOT NULL DEFAULT FALSE;
+    UPDATE attendance_records
+    SET locked_leave = TRUE
+    WHERE locked_leave = FALSE
+      AND status = 'leave'
+      AND EXISTS (
+        SELECT 1 FROM leave_requests lr
+        WHERE lr.school_id = attendance_records.school_id
+          AND lr.student_id = attendance_records.student_id
+          AND lr.status = 'approved'
+          AND lr.source = 'whatsapp'
+          AND attendance_records.attendance_date >= lr.from_date
+          AND attendance_records.attendance_date <= lr.to_date
+      );
   `);
 }

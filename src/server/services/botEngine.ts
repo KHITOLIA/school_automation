@@ -492,40 +492,34 @@ export async function handleIncomingWhatsAppMessage(opts: {
     return { inboundMessage, outboundReplies };
   }
 
-  const wantsLeave =
-    knownStudents.length > 0 &&
-    /\b(leave|absent|sick|fever|unwell|chutti|chhutti|holiday\s+request|not coming|won't attend|wont attend|medical)\b/i.test(
-      lower
-    );
+function extractLeaveDateRange(lower: string): { fromDate: string; toDate: string } {
+  const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
 
-  if (wantsLeave) {
-    const isTomorrow = /\btomorrow|kal\b/i.test(lower);
-    const targetDate = new Date(Date.now() + (isTomorrow ? 86400000 : 0)).toISOString().slice(0, 10);
-    const targetStudent =
-      knownStudents.find((s) => lower.includes(s.full_name.split(' ')[0].toLowerCase())) || knownStudents[0];
-
-    const leaveRow = await db.queryOne<{ id: number }>(
-      `INSERT INTO leave_requests (
-        school_id, student_id, class_id, parent_phone, parent_name, from_date, to_date, reason, status, source
-      ) VALUES ($1, $2, $3, $4, $5, $6, $6, $7, 'pending', 'whatsapp')
-      RETURNING id`,
-      [opts.schoolId, targetStudent.id, targetStudent.class_id, phone, targetStudent.parent_name, targetDate, body.slice(0, 240)]
-    );
-
-    await sendReply(
-      [
-        `📝 *Leave Request Logged (#LV-${leaveRow?.id || ''})*`,
-        '',
-        `Dear *${targetStudent.parent_name}*,`,
-        `We have forwarded your leave request for *${targetStudent.full_name}* (*${targetStudent.class_name} ${targetStudent.class_section}*) for *${targetDate}* to their Class Teacher for approval.`,
-        `📌 *Note*: "${body.slice(0, 160)}"`,
-        '',
-        `You will receive an automatic WhatsApp confirmation once the teacher reviews it.`,
-      ].join('\n'),
-      'leave_request'
-    );
-    return { inboundMessage, outboundReplies };
+  if (/\b(aaj\s*(aur|and|&|or|,)\s*kal|today\s*(and|&)\s*tomorrow)\b/i.test(lower)) {
+    return { fromDate: isoDay(0), toDate: isoDay(1) };
   }
+
+  const returningTomorrow = /\b(kal|tomorrow)\s+(se\s+)?(aayeg|aa\s*jayeg|will\s+come|join|back)\b/i.test(lower);
+  const startsTomorrow = /\b(tomorrow|kal)\b/i.test(lower) && !returningTomorrow;
+  const startOffset = startsTomorrow ? 1 : 0;
+
+  const daysMatch = lower.match(/\b([1-7])\s*(days?|din)\b/i);
+  const totalDays = daysMatch ? Math.max(1, Math.min(7, Number(daysMatch[1]))) : 1;
+
+  return {
+    fromDate: isoDay(startOffset),
+    toDate: isoDay(startOffset + totalDays - 1),
+  };
+}
+
+const LEAVE_REASON_PATTERN =
+  /\b(leave|chutti|chhutti|chuti|chhuti|holiday|absent|sick|fever|bukhar|bukhaar|tabiyat|tabeeyat|tabiyet|unwell|not\s+well|ill|health|doctor|dr\.?|clinic|hospital|dawai|dava|medicine|medical|headache|stomach|cold|cough|injury|appointment|function|shaadi|shadi|wedding|marriage|puja|pooja|ceremony|relative|family|out\s+of\s+station|out\s+of\s+town|gaon|village|native|travel|travelling|barish|baarish|rain|rainy|not\s+coming|unable\s+to\s+attend|unable\s+to\s+come|couldn'?t\s+come|could\s+not\s+come|didn'?t\s+come|did\s+not\s+come|didn'?t\s+go|did\s+not\s+go|not\s+going|nhi\s+aay|nahi\s+aay|nhi\s+jay|nahi\s+jay|nhi\s+jaay|nahi\s+jaay|nhi\s+bhej|nahi\s+bhej|nhi\s+ja\s+s|nahi\s+ja\s+s|nhi\s+aa\s+s|nahi\s+aa\s+s|nahi\s+aa\s+pay)\b/i;
+
+const ATTENDANCE_DISPUTE_PATTERN =
+  /\b(wrong(ly)?|mistake|galat|galti|already\s+in\s+school|went\s+to\s+school|came\s+to\s+school|is\s+in\s+school|in\s+class|reached\s+school|school\s+gaya|school\s+gayi|school\s+aaya|school\s+aayi|school\s+bheja|school\s+bheji|class\s+mein\s+hai|aaj\s+aaya\s+hai|aaj\s+gaya\s+hai|present\s+today|not\s+absent|is\s+present|mark\s+present)\b/i;
+
+const CASUAL_ACK_PATTERN =
+  /^(?:(?:ok+|okay+|kk+|thk|theek\s+hai|thik\s+hai|thanks?|thank\s+you|thx|tnx|noted|received|got\s+it|sorry|ji|haan?|hanji|yes|achh?a|fine|alright|🙏|👍)[.!,\s]*)+$/i;
 
   const wantsApply =
     lower === '5' ||
@@ -542,6 +536,112 @@ export async function handleIncomingWhatsAppMessage(opts: {
     lower === '4' || /\b(facility|facilities|lab|labs|sports|library|cctv|ac|smart class|campus|hostel|playground)\b/i.test(lower);
   const wantsProcess = /\b(process|document|documents|age|criteria|kaise|procedure|admission)\b/i.test(lower);
   const isGreeting = /^(hi|hello|hey|namaste|good morning|good afternoon|good evening|hii|helo|start)$/i.test(lower);
+
+  // Registered parent contextual replies (Leave notes, Attendance dispute, Acks)
+  if (knownStudents.length > 0 && session.step === 'idle') {
+    const recentAttendanceAlert = await db.queryOne<{ student_id: number | null; created_at: string }>(
+      `SELECT student_id, created_at FROM whatsapp_messages
+       WHERE school_id = $1 AND phone = $2 AND direction = 'outbound' AND category = 'attendance'
+         AND created_at >= NOW() - INTERVAL '24 hours'
+       ORDER BY created_at DESC LIMIT 1`,
+      [opts.schoolId, phone]
+    );
+
+    const targetStudent =
+      knownStudents.find((s) => lower.includes(s.full_name.split(' ')[0].toLowerCase())) ||
+      knownStudents.find((s) => recentAttendanceAlert?.student_id && s.id === recentAttendanceAlert.student_id) ||
+      knownStudents[0];
+
+    const isExplicitSchoolQuery =
+      wantsApply ||
+      wantsFees ||
+      wantsClasses ||
+      wantsFacilities ||
+      wantsProcess ||
+      wantsCounselor ||
+      isGreeting ||
+      (wantsTransport && !LEAVE_REASON_PATTERN.test(lower));
+
+    if (!isExplicitSchoolQuery) {
+      if (ATTENDANCE_DISPUTE_PATTERN.test(lower)) {
+        const todayDate = new Date().toISOString().slice(0, 10);
+        await db.query(
+          `UPDATE whatsapp_messages SET category = 'attendance', student_id = $1 WHERE id = $2 AND school_id = $3`,
+          [targetStudent.id, inboundMessage.id, opts.schoolId]
+        );
+        await db.query(
+          `UPDATE attendance_records
+           SET remarks = $1, updated_at = NOW()
+           WHERE school_id = $2 AND student_id = $3 AND attendance_date = $4`,
+          [`⚠️ Parent verification note: ${body.slice(0, 180)}`, opts.schoolId, targetStudent.id, todayDate]
+        );
+        await sendReply(
+          [
+            `⚠️ *Attendance Verification Alert — ${settings.school_name}*`,
+            '',
+            `Thank you, *${targetStudent.parent_name}*! We have flagged your message for *${targetStudent.full_name}* (*${targetStudent.class_name} ${targetStudent.class_section}*) so the *Class Teacher* can verify today's roll call immediately.`,
+            '',
+            `📝 Note logged: _${body}_`,
+          ].join('\n'),
+          'attendance'
+        );
+        return { inboundMessage, outboundReplies };
+      }
+
+      if (CASUAL_ACK_PATTERN.test(lower)) {
+        await db.query(
+          `UPDATE whatsapp_messages SET category = $1, student_id = $2 WHERE id = $3 AND school_id = $4`,
+          [recentAttendanceAlert ? 'attendance' : 'chat', targetStudent.id, inboundMessage.id, opts.schoolId]
+        );
+        await sendReply(
+          `🙏 Thank you for confirming, *${targetStudent.parent_name}*! If you need to submit a leave reason or contact *${targetStudent.full_name}*'s teacher, just reply with the details anytime.`,
+          recentAttendanceAlert ? 'attendance' : 'chat'
+        );
+        return { inboundMessage, outboundReplies };
+      }
+
+      if (LEAVE_REASON_PATTERN.test(lower) || Boolean(recentAttendanceAlert)) {
+        const { fromDate, toDate } = extractLeaveDateRange(lower);
+        const dateLabel = fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`;
+
+        const leaveRow = await db.queryOne<{ id: number }>(
+          `INSERT INTO leave_requests (
+            school_id, student_id, class_id, parent_phone, parent_name, from_date, to_date, reason, status, source
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'whatsapp')
+          RETURNING id`,
+          [
+            opts.schoolId,
+            targetStudent.id,
+            targetStudent.class_id,
+            phone,
+            opts.contactName || targetStudent.parent_name,
+            fromDate,
+            toDate,
+            body.slice(0, 240),
+          ]
+        );
+
+        await db.query(
+          `UPDATE whatsapp_messages SET category = 'leave_request', student_id = $1 WHERE id = $2 AND school_id = $3`,
+          [targetStudent.id, inboundMessage.id, opts.schoolId]
+        );
+
+        await sendReply(
+          [
+            `📝 *Leave Request Logged (#LV-${leaveRow?.id || ''})*`,
+            '',
+            `Dear *${targetStudent.parent_name}*,`,
+            `We have forwarded your leave / absence note for *${targetStudent.full_name}* (*${targetStudent.class_name} ${targetStudent.class_section}*) for *${dateLabel}* to their *Class Teacher* for approval.`,
+            `📌 *Note*: "${body.slice(0, 160)}"`,
+            '',
+            `You will receive an automatic WhatsApp confirmation once reviewed.`,
+          ].join('\n'),
+          'leave_request'
+        );
+        return { inboundMessage, outboundReplies };
+      }
+    }
+  }
 
   if (wantsApply) {
     const inquiry = await upsertInquiryFromBot({
@@ -692,20 +792,43 @@ export async function handleIncomingWhatsAppMessage(opts: {
 
   const aiAnswer = await tryGeminiAnswer(body, settings);
   if (aiAnswer) {
-    const inquiry = await upsertInquiryFromBot({
-      schoolId: opts.schoolId,
-      phone,
-      topic: `Custom Inquiry: ${body.slice(0, 60)}`,
-      parentName: opts.contactName,
-      status: 'new',
-      existingInquiryId: session.last_inquiry_id,
-    });
-    await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
-      inquiry.id,
+    if (knownStudents.length === 0) {
+      const inquiry = await upsertInquiryFromBot({
+        schoolId: opts.schoolId,
+        phone,
+        topic: `Custom Inquiry: ${body.slice(0, 60)}`,
+        parentName: opts.contactName,
+        status: 'new',
+        existingInquiryId: session.last_inquiry_id,
+      });
+      await db.query(`UPDATE whatsapp_sessions SET last_inquiry_id = $1, updated_at = NOW() WHERE school_id = $2 AND phone = $3`, [
+        inquiry.id,
+        opts.schoolId,
+        phone,
+      ]);
+    } else {
+      await db.query(`UPDATE whatsapp_messages SET category = 'chat' WHERE id = $1 AND school_id = $2`, [
+        inboundMessage.id,
+        opts.schoolId,
+      ]);
+    }
+    await sendReply(aiAnswer, knownStudents.length > 0 ? 'chat' : 'admission_bot');
+    return { inboundMessage, outboundReplies };
+  }
+
+  if (knownStudents.length > 0) {
+    await db.query(`UPDATE whatsapp_messages SET category = 'chat' WHERE id = $1 AND school_id = $2`, [
+      inboundMessage.id,
       opts.schoolId,
-      phone,
     ]);
-    await sendReply(aiAnswer);
+    await sendReply(
+      [
+        `Thank you for messaging *${settings.school_name}*, *${knownStudent!.parent_name}*! We have shared your note with the school desk.`,
+        '',
+        `💡 _To send a leave note directly to *${knownStudent!.full_name}*'s Class Teacher, reply with your reason (e.g. "Aaj chutti par hai" or "Bukhar hai kal tak"). Reply *MENU* anytime for fee or transport info._`,
+      ].join('\n'),
+      'chat'
+    );
     return { inboundMessage, outboundReplies };
   }
 

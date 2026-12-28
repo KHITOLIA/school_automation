@@ -56,6 +56,11 @@ router.get('/attendance', requireAuth, requireRole('teacher'), requireSchoolCont
             COALESCE(ar.remarks, '') AS remarks,
             ar.marked_by,
             COALESCE(ar.parent_notified, FALSE) AS parent_notified,
+            (COALESCE(ar.locked_leave, FALSE) OR EXISTS (
+              SELECT 1 FROM leave_requests lr
+              WHERE lr.school_id = $1 AND lr.student_id = s.id AND lr.status = 'approved' AND lr.source = 'whatsapp'
+                AND $2 >= lr.from_date AND $2 <= lr.to_date
+            )) AS locked_leave,
             ar.updated_at AS marked_at
      FROM students s
      LEFT JOIN attendance_records ar ON ar.student_id = s.id AND ar.school_id = $1 AND ar.attendance_date = $2
@@ -64,16 +69,21 @@ router.get('/attendance', requireAuth, requireRole('teacher'), requireSchoolCont
     [schoolId, date, classId]
   );
 
+  const mappedEntries = rows.rows.map((r: any) => ({
+    ...r,
+    lockedLeave: Boolean(r.locked_leave),
+  }));
+
   const summary = {
-    total: rows.rows.length,
-    present: rows.rows.filter((r: any) => r.status === 'present').length,
-    absent: rows.rows.filter((r: any) => r.status === 'absent').length,
-    late: rows.rows.filter((r: any) => r.status === 'late').length,
-    leave: rows.rows.filter((r: any) => r.status === 'leave').length,
-    unmarked: rows.rows.filter((r: any) => r.status === 'unmarked').length,
+    total: mappedEntries.length,
+    present: mappedEntries.filter((r: any) => r.status === 'present').length,
+    absent: mappedEntries.filter((r: any) => r.status === 'absent').length,
+    late: mappedEntries.filter((r: any) => r.status === 'late').length,
+    leave: mappedEntries.filter((r: any) => r.status === 'leave').length,
+    unmarked: mappedEntries.filter((r: any) => r.status === 'unmarked').length,
   };
 
-  res.json({ date, classId, entries: rows.rows, summary });
+  res.json({ date, classId, entries: mappedEntries, summary });
 });
 
 // Save class attendance for a date + optionally alert parents of newly marked absent students
@@ -139,10 +149,31 @@ router.post('/attendance', requireAuth, requireRole('teacher'), requireSchoolCon
     const messages: WhatsAppMessageRow[] = [];
 
     for (const entry of d.entries) {
-      const existing = await db.queryOne<{ status: string; parent_notified: boolean }>(
-        'SELECT status, parent_notified FROM attendance_records WHERE school_id = $1 AND student_id = $2 AND attendance_date = $3',
+      const existing = await db.queryOne<{ status: string; remarks: string | null; parent_notified: boolean; locked_leave: boolean }>(
+        'SELECT status, remarks, parent_notified, locked_leave FROM attendance_records WHERE school_id = $1 AND student_id = $2 AND attendance_date = $3',
         [schoolId, entry.studentId, d.date]
       );
+
+      const hasApprovedWaLeave = await db.queryOne<{ id: number }>(
+        `SELECT id FROM leave_requests
+         WHERE school_id = $1 AND student_id = $2 AND status = 'approved' AND source = 'whatsapp'
+           AND $3 >= from_date AND $3 <= to_date
+         LIMIT 1`,
+        [schoolId, entry.studentId, d.date]
+      );
+      const isLocked = Boolean(existing?.locked_leave || hasApprovedWaLeave);
+      if (isLocked) {
+        const existingRemark = String(existing?.remarks || '').trim();
+        const incomingRemark = String(entry.remarks || '').trim();
+        if (entry.status !== 'leave' || (existingRemark && incomingRemark !== existingRemark)) {
+          res.status(403).json({
+            error:
+              "This Leave record was approved from the parent's own WhatsApp request and is audit-locked (cannot be edited).",
+          });
+          return;
+        }
+        continue;
+      }
 
       const parentNotified = existing?.status === entry.status ? Boolean(existing.parent_notified) : false;
 
@@ -363,6 +394,12 @@ router.patch('/leaves/:id', requireAuth, requireRole('teacher'), requireSchoolCo
       res.status(403).json({ error: 'You can only review leave requests for your assigned classes.' });
       return;
     }
+    if (leave.status !== 'pending') {
+      res.status(409).json({
+        error: `This leave request was already ${leave.status} and is audit-locked.`,
+      });
+      return;
+    }
 
     const nextStatus = parsed.data.action === 'approve' ? 'approved' : 'declined';
     const note = parsed.data.reviewNote?.trim() || null;
@@ -377,16 +414,21 @@ router.patch('/leaves/:id', requireAuth, requireRole('teacher'), requireSchoolCo
 
     if (nextStatus === 'approved') {
       const dates = expandDateRange(leave.from_date, leave.to_date);
+      const isParentBotLeave = leave.source === 'whatsapp';
+      const leaveNote = isParentBotLeave
+        ? `Parent WhatsApp Leave: ${leave.reason}`
+        : `Approved leave: ${leave.reason}`;
       for (const dt of dates) {
         await db.query(
-          `INSERT INTO attendance_records (school_id, student_id, class_id, attendance_date, status, remarks, marked_by, parent_notified)
-           VALUES ($1, $2, $3, $4, 'leave', $5, $6, TRUE)
+          `INSERT INTO attendance_records (school_id, student_id, class_id, attendance_date, status, remarks, marked_by, parent_notified, locked_leave)
+           VALUES ($1, $2, $3, $4, 'leave', $5, $6, TRUE, $7)
            ON CONFLICT (student_id, attendance_date) DO UPDATE SET
              status = 'leave',
-             remarks = EXCLUDED.remarks,
-             marked_by = EXCLUDED.marked_by,
+             remarks = CASE WHEN attendance_records.locked_leave THEN attendance_records.remarks ELSE EXCLUDED.remarks END,
+             marked_by = CASE WHEN attendance_records.locked_leave THEN attendance_records.marked_by ELSE EXCLUDED.marked_by END,
+             locked_leave = (attendance_records.locked_leave OR EXCLUDED.locked_leave),
              updated_at = NOW()`,
-          [schoolId, leave.student_id, leave.class_id, dt, `Approved leave: ${leave.reason}`, req.user!.name]
+          [schoolId, leave.student_id, leave.class_id, dt, leaveNote, req.user!.name, isParentBotLeave]
         );
       }
     }

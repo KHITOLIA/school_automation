@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarCheck2, CheckCircle2, ClipboardCheck, MessageSquare, Plus, Send, XCircle } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, ClipboardCheck, Lock, MessageSquare, Plus, Send, XCircle } from 'lucide-react';
 import { api, formatDateTime, formatDispatchResult } from '../lib/api';
 
 type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
@@ -106,15 +106,22 @@ export const AttendancePage: React.FC = () => {
   }, [leaveFilter]);
 
   const markAllPresent = () => {
-    const next: Record<number, AttendanceStatus> = {};
+    const next: Record<number, AttendanceStatus> = { ...draftStatuses };
     for (const row of entries) {
-      next[row.student_id] = 'present';
+      if (!row.lockedLeave) {
+        next[row.student_id] = 'present';
+      }
     }
     setDraftStatuses(next);
   };
 
   const handleSaveAttendance = async () => {
     if (!classId || entries.length === 0) return;
+    const editableEntries = entries.filter((e) => !e.lockedLeave);
+    if (editableEntries.length === 0) {
+      notify('All students on this register have audit-locked Parent WhatsApp Leaves (no changes allowed).');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -122,7 +129,7 @@ export const AttendancePage: React.FC = () => {
         classId: Number(classId),
         date,
         notifyAbsentees,
-        entries: entries.map((e) => ({
+        entries: editableEntries.map((e) => ({
           studentId: e.student_id,
           status: draftStatuses[e.student_id] || 'present',
           remarks: draftRemarks[e.student_id] || '',
@@ -354,29 +361,42 @@ export const AttendancePage: React.FC = () => {
                               <button
                                 key={btn.val}
                                 type="button"
+                                disabled={Boolean(row.lockedLeave)}
                                 onClick={() =>
-                                  setDraftStatuses((prev) => ({ ...prev, [row.student_id]: btn.val }))
+                                  !row.lockedLeave && setDraftStatuses((prev) => ({ ...prev, [row.student_id]: btn.val }))
                                 }
-                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${
                                   st === btn.val
                                     ? btn.active
                                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                                }`}
+                                } ${row.lockedLeave ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}`}
                               >
                                 {btn.label}
                               </button>
                             ))}
                           </div>
+                          {row.lockedLeave && (
+                            <div className="inline-flex items-center gap-1 text-[10px] text-sky-800 font-semibold mt-1">
+                              <Lock className="w-3 h-3" /> Locked (Parent WhatsApp Leave)
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3 min-w-[180px]">
                           <input
                             type="text"
                             placeholder="e.g. Arrived at 8:25 AM / Fever note"
                             value={draftRemarks[row.student_id] || ''}
+                            readOnly={Boolean(row.lockedLeave)}
+                            disabled={Boolean(row.lockedLeave)}
+                            title={row.lockedLeave ? 'Locked audit record from parent WhatsApp leave request' : undefined}
                             onChange={(e) =>
-                              setDraftRemarks((prev) => ({ ...prev, [row.student_id]: e.target.value }))
+                              !row.lockedLeave && setDraftRemarks((prev) => ({ ...prev, [row.student_id]: e.target.value }))
                             }
-                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                            className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
+                              row.lockedLeave
+                                ? 'border-sky-200 bg-sky-50/70 text-slate-700 font-medium cursor-not-allowed'
+                                : 'border-slate-200'
+                            }`}
                           />
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-[11px]">
