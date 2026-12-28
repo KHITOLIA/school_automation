@@ -1,5 +1,11 @@
-const CACHE_NAME = 'edupulse-app-shell-v3';
-const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon.svg'];
+const CACHE_NAME = 'edupulse-app-shell-v4';
+const SHELL_ASSETS = [
+  '/',
+  '/manifest.webmanifest',
+  '/icons/edupulse-logo-192.png',
+  '/icons/edupulse-logo-512.png',
+  '/icons/edupulse-logo.svg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -32,7 +38,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  // Always network-first for manifest & icons so brand updates reflect immediately
+  if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(req).then(
         (cached) =>

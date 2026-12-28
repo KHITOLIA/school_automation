@@ -15,7 +15,7 @@ const SIZE_MAP = {
 /** Renders the official EduPulse AI app mark inside a crisp frame. */
 export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', className = '' }) => (
   <img
-    src="/icons/icon-192.png"
+    src="/icons/edupulse-logo-192.png"
     alt="EduPulse AI"
     className={`${SIZE_MAP[size]} object-cover shrink-0 shadow-sm ring-1 ring-[#F4EDE0]/25 select-none ${className}`}
   />
