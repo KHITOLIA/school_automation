@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="12" y1="12" x2="116" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF5EB" />
+      <stop offset="100%" stop-color="#EDE2CF" />
+    </linearGradient>
+    <linearGradient id="wing" x1="64" y1="30" x2="64" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A1E38" />
+      <stop offset="100%" stop-color="#561021" />
+    </linearGradient>
+    <linearGradient id="spire" x1="64" y1="24" x2="64" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7B8A7D" />
+      <stop offset="100%" stop-color="#48554A" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)" />
+  <path d="M64 25L73 46L64 41L55 46L64 25Z" fill="url(#spire)" />
+  <path d="M64 78C56 58 43 44 26 37C33 49 44 59 56 68C43 58 34 52 28 49C36 60 47 68 58 76L64 78Z" fill="url(#wing)" />
+  <path d="M64 78C72 58 85 44 102 37C95 49 84 59 72 68C85 58 94 52 100 49C92 60 81 68 70 76L64 78Z" fill="url(#wing)" />
+  <path d="M26 83L64 98L102 83L89 72L64 83L39 72L26 83Z" fill="#72182E" />
+  <path d="M20 86L64 103L108 86" stroke="#48554A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -65,7 +65,15 @@ async function bootstrap() {
   // Serve built React frontend in production (or when dist/client exists)
   const clientDist = path.resolve(process.cwd(), 'dist', 'client');
   if (fs.existsSync(clientDist)) {
-    app.use(express.static(clientDist));
+    app.use(
+      express.static(clientDist, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest') || filePath.includes(`${path.sep}icons${path.sep}`)) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) {
         next();
