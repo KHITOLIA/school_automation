@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarCheck2, CheckCircle2, ClipboardCheck, Clock, Plus, Send, XCircle } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, ClipboardCheck, Clock, Lock, Plus, Send, XCircle } from 'lucide-react';
 import { api, formatDateTime, formatDispatchResult, getStoredUser } from '../lib/api';
 
 type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
@@ -99,26 +99,35 @@ export const AttendancePage: React.FC = () => {
   }, [leaveFilter]);
 
   const setStudentStatus = (studentId: number, status: AttendanceStatus) => {
-    setEntries((prev) => prev.map((e) => (e.studentId === studentId ? { ...e, status } : e)));
+    setEntries((prev) =>
+      prev.map((e) => (e.studentId === studentId && !e.lockedLeave ? { ...e, status } : e))
+    );
   };
 
   const setStudentRemark = (studentId: number, remarks: string) => {
-    setEntries((prev) => prev.map((e) => (e.studentId === studentId ? { ...e, remarks } : e)));
+    setEntries((prev) =>
+      prev.map((e) => (e.studentId === studentId && !e.lockedLeave ? { ...e, remarks } : e))
+    );
   };
 
   const markAllPresent = () => {
-    setEntries((prev) => prev.map((e) => ({ ...e, status: 'present' })));
+    setEntries((prev) => prev.map((e) => (e.lockedLeave ? e : { ...e, status: 'present' })));
   };
 
   const handleSaveAttendance = async () => {
     if (!classId || entries.length === 0) return;
+    const editableEntries = entries.filter((e) => !e.lockedLeave);
+    if (editableEntries.length === 0) {
+      notify('All students on this register have audit-locked Parent WhatsApp Leaves (no changes allowed).');
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
       const res = await api.post('/api/attendance', {
         classId: Number(classId),
         date,
-        entries: entries.map((e) => ({
+        entries: editableEntries.map((e) => ({
           studentId: e.studentId,
           status: e.status,
           remarks: e.remarks,
@@ -339,17 +348,23 @@ export const AttendancePage: React.FC = () => {
                             <button
                               key={st}
                               type="button"
+                              disabled={Boolean(row.lockedLeave)}
                               onClick={() => setStudentStatus(row.studentId, st)}
-                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold capitalize cursor-pointer transition ${
+                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold capitalize transition ${
                                 row.status === st
                                   ? STATUS_STYLES[st]
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                              }`}
+                              } ${row.lockedLeave ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}`}
                             >
                               {st}
                             </button>
                           ))}
                         </div>
+                        {row.lockedLeave && (
+                          <div className="inline-flex items-center gap-1 text-[10px] text-sky-800 font-semibold mt-1">
+                            <Lock className="w-3 h-3" /> Locked (Parent WhatsApp Leave)
+                          </div>
+                        )}
                         {row.status === 'absent' && row.parentNotified && (
                           <div className="text-[10px] text-emerald-700 font-semibold mt-1">
                             ✓ Parent alerted today
@@ -360,8 +375,15 @@ export const AttendancePage: React.FC = () => {
                         <input
                           placeholder="e.g. Fever / Bus late"
                           value={row.remarks}
+                          readOnly={Boolean(row.lockedLeave)}
+                          disabled={Boolean(row.lockedLeave)}
+                          title={row.lockedLeave ? 'Locked audit record from parent WhatsApp leave request' : undefined}
                           onChange={(e) => setStudentRemark(row.studentId, e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                          className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
+                            row.lockedLeave
+                              ? 'border-sky-200 bg-sky-50/70 text-slate-700 font-medium cursor-not-allowed'
+                              : 'border-slate-200'
+                          }`}
                         />
                       </td>
                     </tr>

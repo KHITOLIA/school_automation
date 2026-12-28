@@ -46,7 +46,13 @@ router.get('/attendance', requireAuth, requireRole('teacher'), async (req, res) 
 
   const rows = await db.query(
     `SELECT s.id AS student_id, s.admission_no, s.roll_no, s.full_name, s.parent_name, s.parent_whatsapp,
-            ar.status AS saved_status, ar.remarks, ar.parent_notified, ar.marked_by, ar.updated_at
+            ar.status AS saved_status, ar.remarks, ar.parent_notified, ar.marked_by, ar.updated_at,
+            COALESCE(ar.locked_leave, FALSE) AS locked_leave,
+            EXISTS (
+              SELECT 1 FROM leave_requests lr
+              WHERE lr.student_id = s.id AND lr.status = 'approved' AND lr.source = 'whatsapp'
+                AND $2 >= lr.from_date AND $2 <= lr.to_date
+            ) AS has_approved_wa_leave
      FROM students s
      LEFT JOIN attendance_records ar ON ar.student_id = s.id AND ar.attendance_date = $2
      WHERE s.class_id = $1 AND s.status = 'active'
@@ -65,6 +71,7 @@ router.get('/attendance', requireAuth, requireRole('teacher'), async (req, res) 
     isMarked: Boolean(r.saved_status),
     remarks: r.remarks || '',
     parentNotified: Boolean(r.parent_notified),
+    lockedLeave: Boolean(r.locked_leave || r.has_approved_wa_leave),
     markedBy: r.marked_by || null,
   }));
 
@@ -136,10 +143,31 @@ router.post('/attendance', requireAuth, requireRole('teacher'), async (req, res)
     const messages: WhatsAppMessageRow[] = [];
 
     for (const entry of d.entries) {
-      const existing = await db.queryOne<{ status: string; parent_notified: boolean }>(
-        'SELECT status, parent_notified FROM attendance_records WHERE student_id = $1 AND attendance_date = $2',
+      const existing = await db.queryOne<{ status: string; remarks: string | null; parent_notified: boolean; locked_leave: boolean }>(
+        'SELECT status, remarks, parent_notified, locked_leave FROM attendance_records WHERE student_id = $1 AND attendance_date = $2',
         [entry.studentId, d.date]
       );
+
+      const hasApprovedWaLeave = await db.queryOne<{ id: number }>(
+        `SELECT id FROM leave_requests
+         WHERE student_id = $1 AND status = 'approved' AND source = 'whatsapp'
+           AND $2 >= from_date AND $2 <= to_date
+         LIMIT 1`,
+        [entry.studentId, d.date]
+      );
+      const isLocked = Boolean(existing?.locked_leave || hasApprovedWaLeave);
+      if (isLocked) {
+        const existingRemark = String(existing?.remarks || '').trim();
+        const incomingRemark = String(entry.remarks || '').trim();
+        if (entry.status !== 'leave' || (existingRemark && incomingRemark !== existingRemark)) {
+          res.status(403).json({
+            error:
+              "This Leave record was approved from the parent's own WhatsApp request and is audit-locked (cannot be edited).",
+          });
+          return;
+        }
+        continue;
+      }
 
       let parentNotified = existing?.status === entry.status ? Boolean(existing.parent_notified) : false;
 
@@ -349,6 +377,12 @@ router.patch('/leaves/:id', requireAuth, requireRole('teacher'), async (req, res
       res.status(403).json({ error: 'You can only review leave requests for your assigned classes.' });
       return;
     }
+    if (leave.status !== 'pending') {
+      res.status(409).json({
+        error: `This leave request was already ${leave.status} and is audit-locked.`,
+      });
+      return;
+    }
 
     const nextStatus = parsed.data.action === 'approve' ? 'approved' : 'declined';
     const note = parsed.data.reviewNote?.trim() || null;
@@ -363,16 +397,21 @@ router.patch('/leaves/:id', requireAuth, requireRole('teacher'), async (req, res
 
     if (nextStatus === 'approved') {
       const dates = expandDateRange(leave.from_date, leave.to_date);
+      const isParentBotLeave = leave.source === 'whatsapp';
+      const leaveNote = isParentBotLeave
+        ? `Parent WhatsApp Leave: ${leave.reason}`
+        : `Approved leave: ${leave.reason}`;
       for (const dt of dates) {
         await db.query(
-          `INSERT INTO attendance_records (student_id, class_id, attendance_date, status, remarks, marked_by, parent_notified)
-           VALUES ($1, $2, $3, 'leave', $4, $5, TRUE)
+          `INSERT INTO attendance_records (student_id, class_id, attendance_date, status, remarks, marked_by, parent_notified, locked_leave)
+           VALUES ($1, $2, $3, 'leave', $4, $5, TRUE, $6)
            ON CONFLICT (student_id, attendance_date) DO UPDATE SET
              status = 'leave',
-             remarks = EXCLUDED.remarks,
-             marked_by = EXCLUDED.marked_by,
+             remarks = CASE WHEN attendance_records.locked_leave THEN attendance_records.remarks ELSE EXCLUDED.remarks END,
+             marked_by = CASE WHEN attendance_records.locked_leave THEN attendance_records.marked_by ELSE EXCLUDED.marked_by END,
+             locked_leave = (attendance_records.locked_leave OR EXCLUDED.locked_leave),
              updated_at = NOW()`,
-          [leave.student_id, leave.class_id, dt, `Approved leave: ${leave.reason}`, req.user!.name]
+          [leave.student_id, leave.class_id, dt, leaveNote, req.user!.name, isParentBotLeave]
         );
       }
     }
