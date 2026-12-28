@@ -1,9 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
-import { api, formatINR } from '../lib/api';
+import { api, formatINR, getStoredUser } from '../lib/api';
 
 export const StudentsPage: React.FC = () => {
+  const user = getStoredUser();
+  const effectiveRole = user?.role === 'super_admin' ? 'admin' : user?.role;
+  const isTeacher = effectiveRole === 'teacher';
+  const canManageClasses = !effectiveRole || ['admin', 'admission'].includes(effectiveRole);
+  const canManageStudents = !effectiveRole || ['admin', 'teacher', 'admission'].includes(effectiveRole);
+
   const [classes, setClasses] = useState<any[]>([]);
+  const [teachersList, setTeachersList] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
   const [selectedClass, setSelectedClass] = useState('');
   const [search, setSearch] = useState('');
@@ -12,8 +19,9 @@ export const StudentsPage: React.FC = () => {
   const [showCsv, setShowCsv] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const [classForm, setClassForm] = useState({ name: '', section: 'A', classTeacherName: '' });
+  const [classForm, setClassForm] = useState({ name: '', section: 'A', classTeacherName: '', teacherIds: [] as number[] });
   const [studentForm, setStudentForm] = useState({
     admissionNo: '',
     rollNo: '',
@@ -28,14 +36,20 @@ export const StudentsPage: React.FC = () => {
   });
 
   const load = async () => {
-    const [cRes, sRes] = await Promise.all([
-      api.get('/api/classes'),
-      api.get(`/api/students?classId=${selectedClass}&search=${encodeURIComponent(search)}`),
-    ]);
-    setClasses(cRes.classes || []);
-    setStudents(sRes.students || []);
-    if (!studentForm.classId && cRes.classes?.length) {
-      setStudentForm((prev) => ({ ...prev, classId: String(cRes.classes[0].id) }));
+    try {
+      const [cRes, sRes, uRes] = await Promise.all([
+        api.get('/api/classes'),
+        api.get(`/api/students?classId=${selectedClass}&search=${encodeURIComponent(search)}`),
+        effectiveRole === 'admin' ? api.get('/api/auth/users').catch(() => ({ users: [] })) : Promise.resolve({ users: [] }),
+      ]);
+      setClasses(cRes.classes || []);
+      setStudents(sRes.students || []);
+      setTeachersList((uRes.users || []).filter((u: any) => u.role === 'teacher'));
+      if (!studentForm.classId && cRes.classes?.length) {
+        setStudentForm((prev) => ({ ...prev, classId: String(cRes.classes[0].id) }));
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load classes and students.');
     }
   };
 
@@ -44,55 +58,76 @@ export const StudentsPage: React.FC = () => {
   }, [selectedClass, search]);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 4000);
   };
 
   const handleAddClass = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post('/api/classes', classForm);
-    setClassForm({ name: '', section: 'A', classTeacherName: '' });
-    setShowAddClass(false);
-    notify('Class created.');
-    load();
+    setError(null);
+    try {
+      await api.post('/api/classes', classForm);
+      setClassForm({ name: '', section: 'A', classTeacherName: '', teacherIds: [] });
+      setShowAddClass(false);
+      notify('Class created.');
+      load();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to create class.');
+    }
   };
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post('/api/students', {
-      ...studentForm,
-      classId: Number(studentForm.classId),
-      monthlyFeeAmount: Number(studentForm.monthlyFeeAmount),
-    });
-    setShowAddStudent(false);
-    setStudentForm({
-      admissionNo: '',
-      rollNo: '',
-      fullName: '',
-      classId: classes[0]?.id ? String(classes[0].id) : '',
-      parentName: '',
-      parentWhatsapp: '',
-      parentEmail: '',
-      transportOpted: false,
-      transportRoute: '',
-      monthlyFeeAmount: 4500,
-    });
-    notify('Student & Parent WhatsApp added!');
-    load();
+    setError(null);
+    try {
+      await api.post('/api/students', {
+        ...studentForm,
+        classId: Number(studentForm.classId),
+        monthlyFeeAmount: Number(studentForm.monthlyFeeAmount),
+      });
+      setShowAddStudent(false);
+      setStudentForm({
+        admissionNo: '',
+        rollNo: '',
+        fullName: '',
+        classId: classes[0]?.id ? String(classes[0].id) : '',
+        parentName: '',
+        parentWhatsapp: '',
+        parentEmail: '',
+        transportOpted: false,
+        transportRoute: '',
+        monthlyFeeAmount: 4500,
+      });
+      notify('Student & Parent WhatsApp added!');
+      load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not add student.');
+    }
   };
 
   const handleCsvImport = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await api.post('/api/students/import-csv', { csvText });
-    setShowCsv(false);
-    setCsvText('');
-    notify(`Imported ${res.imported} students successfully!`);
-    load();
+    setError(null);
+    try {
+      const res = await api.post('/api/students/import-csv', { csvText });
+      setShowCsv(false);
+      setCsvText('');
+      notify(`Imported ${res.imported} students successfully!`);
+      load();
+    } catch (err: any) {
+      setError(err?.message || 'CSV import failed.');
+    }
   };
 
   const handleDelete = async (id: number) => {
-    await api.delete(`/api/students/${id}`);
-    load();
+    setError(null);
+    try {
+      await api.delete(`/api/students/${id}`);
+      load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not delete student.');
+    }
   };
 
   return (
@@ -104,27 +139,41 @@ export const StudentsPage: React.FC = () => {
             Every automated homework, exam, diary, marks card, and fee reminder routes to these parent WhatsApp numbers.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setShowAddClass(!showAddClass)}
-            className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-          >
-            + Add Class
-          </button>
-          <button
-            onClick={() => setShowCsv(!showCsv)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" /> Bulk CSV Import
-          </button>
-          <button
-            onClick={() => setShowAddStudent(!showAddStudent)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Add Student
-          </button>
-        </div>
+        {canManageStudents && (
+          <div className="flex flex-wrap gap-2">
+            {canManageClasses && (
+              <button
+                onClick={() => setShowAddClass(!showAddClass)}
+                className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                + Add Class
+              </button>
+            )}
+            {(!isTeacher || classes.length > 0) && (
+              <>
+                <button
+                  onClick={() => setShowCsv(!showCsv)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Bulk CSV Import
+                </button>
+                <button
+                  onClick={() => setShowAddStudent(!showAddStudent)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Add Student
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
@@ -132,44 +181,89 @@ export const StudentsPage: React.FC = () => {
         </div>
       )}
 
-      {showAddClass && (
-        <form onSubmit={handleAddClass} className="bg-white rounded-2xl border border-slate-200 p-4 grid sm:grid-cols-4 gap-3 items-end">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class Name *</label>
-            <input
-              required
-              placeholder="e.g. Class 7"
-              value={classForm.name}
-              onChange={(e) => setClassForm({ ...classForm, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
+      {isTeacher && classes.length === 0 && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+          No classes have been assigned to you yet. Ask your School Admin to assign your classes under{' '}
+          <strong>School &amp; API Setup → Staff Accounts</strong>.
+        </div>
+      )}
+
+      {canManageClasses && showAddClass && (
+        <form onSubmit={handleAddClass} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+          <div className="grid sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class Name *</label>
+              <input
+                required
+                placeholder="e.g. Class 7"
+                value={classForm.name}
+                onChange={(e) => setClassForm({ ...classForm, name: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Section *</label>
+              <input
+                required
+                placeholder="e.g. A, B, or C"
+                value={classForm.section}
+                onChange={(e) => setClassForm({ ...classForm, section: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class Teacher Name (Optional)</label>
+              <input
+                placeholder="e.g. Mrs. Anita Sharma"
+                value={classForm.classTeacherName}
+                onChange={(e) => setClassForm({ ...classForm, classTeacherName: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <button type="submit" className="rounded-lg bg-slate-900 text-white text-xs font-semibold py-2.5 cursor-pointer">
+              Create Class
+            </button>
           </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Section *</label>
-            <input
-              required
-              placeholder="e.g. A, B, or C"
-              value={classForm.section}
-              onChange={(e) => setClassForm({ ...classForm, section: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Class Teacher Name (Optional)</label>
-            <input
-              placeholder="e.g. Mrs. Anita Sharma"
-              value={classForm.classTeacherName}
-              onChange={(e) => setClassForm({ ...classForm, classTeacherName: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-          </div>
-          <button type="submit" className="rounded-lg bg-slate-900 text-white text-xs font-semibold py-2.5 cursor-pointer">
-            Create Class
-          </button>
+          {teachersList.length > 0 && (
+            <div className="pt-2 border-t border-slate-100">
+              <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
+                Assign Teacher Access (Optional — selected teachers can view &amp; manage this class):
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {teachersList.map((t) => {
+                  const checked = classForm.teacherIds.includes(t.id);
+                  return (
+                    <label
+                      key={t.id}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                        checked
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setClassForm({
+                            ...classForm,
+                            teacherIds: checked
+                              ? classForm.teacherIds.filter((id) => id !== t.id)
+                              : [...classForm.teacherIds, t.id],
+                          })
+                        }
+                      />
+                      <span>{t.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </form>
       )}
 
-      {showCsv && (
+      {canManageStudents && showCsv && (!isTeacher || classes.length > 0) && (
         <form onSubmit={handleCsvImport} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-slate-800">Paste CSV Rows to Bulk Onboard Students</div>
@@ -201,7 +295,7 @@ export const StudentsPage: React.FC = () => {
         </form>
       )}
 
-      {showAddStudent && (
+      {canManageStudents && showAddStudent && (!isTeacher || classes.length > 0) && (
         <form onSubmit={handleAddStudent} className="bg-white rounded-2xl border border-slate-200 p-5 grid sm:grid-cols-4 gap-3 items-end">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 mb-1">Admission No * (Unique ID)</label>
@@ -343,13 +437,15 @@ export const StudentsPage: React.FC = () => {
                 </td>
                 <td className="px-4 py-3 font-semibold tabular-nums">{formatINR(s.monthly_fee_amount)}</td>
                 <td className="px-4 py-3 text-right">
-                  <button
-                    onClick={() => handleDelete(s.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                    title="Delete Student"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {canManageStudents && (
+                    <button
+                      onClick={() => handleDelete(s.id)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="Delete Student"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

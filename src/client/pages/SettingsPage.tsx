@@ -8,21 +8,37 @@ export const SettingsPage: React.FC = () => {
   const [webhookUrl, setWebhookUrl] = useState('');
   const [schoolUrls, setSchoolUrls] = useState({ loginUrl: '', admissionUrl: '' });
   const [staff, setStaff] = useState<any[]>([]);
+  const [classesList, setClassesList] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'teacher', subjects: '' });
+  const [newUser, setNewUser] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'teacher',
+    subjects: '',
+    assignedClassIds: [] as number[],
+  });
+  const [editingTeacherId, setEditingTeacherId] = useState<number | null>(null);
+  const [editingClassIds, setEditingClassIds] = useState<number[]>([]);
+  const [savingClasses, setSavingClasses] = useState(false);
   const [testPhone, setTestPhone] = useState('+919876543210');
   const [testingWa, setTestingWa] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
   const [resetText, setResetText] = useState('');
 
+  const toggleClassSelection = (ids: number[], classId: number): number[] =>
+    ids.includes(classId) ? ids.filter((id) => id !== classId) : [...ids, classId];
+
   const load = async () => {
-    const [sRes, uRes] = await Promise.all([
+    const [sRes, uRes, cRes] = await Promise.all([
       api.get('/api/settings'),
       api.get('/api/auth/users').catch(() => ({ users: [] })),
+      api.get('/api/classes').catch(() => ({ classes: [] })),
     ]);
     setSettings(sRes.settings);
     setWebhookUrl(sRes.webhookUrl || '');
@@ -31,6 +47,7 @@ export const SettingsPage: React.FC = () => {
       admissionUrl: sRes.publicAdmissionUrl || '',
     });
     setStaff(uRes.users || []);
+    setClassesList(cRes.classes || []);
   };
 
   useEffect(() => {
@@ -38,16 +55,20 @@ export const SettingsPage: React.FC = () => {
   }, []);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setSaving(true);
     try {
       await api.put('/api/settings', settings);
       notify('Settings saved! WhatsApp bot & automated reminders updated immediately.');
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save settings.');
     } finally {
       setSaving(false);
     }
@@ -61,10 +82,33 @@ export const SettingsPage: React.FC = () => {
 
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post('/api/auth/users', newUser);
-    setNewUser({ name: '', email: '', password: '', role: 'teacher', subjects: '' });
-    notify('Staff member account created.');
-    load();
+    setError(null);
+    try {
+      await api.post('/api/auth/users', {
+        ...newUser,
+        assignedClassIds: newUser.role === 'teacher' ? newUser.assignedClassIds : [],
+      });
+      setNewUser({ name: '', email: '', password: '', role: 'teacher', subjects: '', assignedClassIds: [] });
+      notify('Staff member account created.');
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not create staff account.');
+    }
+  };
+
+  const handleSaveTeacherClasses = async (teacherId: number) => {
+    setError(null);
+    setSavingClasses(true);
+    try {
+      await api.put(`/api/auth/users/${teacherId}/classes`, { classIds: editingClassIds });
+      setEditingTeacherId(null);
+      notify('Assigned classes updated for teacher!');
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not update teacher class assignments.');
+    } finally {
+      setSavingClasses(false);
+    }
   };
 
   if (!settings) {
@@ -108,6 +152,12 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+          ⚠️ {error}
+        </div>
+      )}
 
       {toast && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
@@ -816,6 +866,48 @@ export const SettingsPage: React.FC = () => {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 />
               </div>
+              {newUser.role === 'teacher' && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-700">
+                    Assign Classes to Teacher (Only these students will be visible)
+                  </div>
+                  {classesList.length === 0 ? (
+                    <div className="text-[11px] text-slate-500">
+                      No classes created yet — create classes under <strong>Students &amp; Parents</strong> first, then assign here.
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {classesList.map((c) => {
+                        const checked = newUser.assignedClassIds.includes(c.id);
+                        return (
+                          <label
+                            key={c.id}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                              checked
+                                ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                                : 'bg-white border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setNewUser({
+                                  ...newUser,
+                                  assignedClassIds: toggleClassSelection(newUser.assignedClassIds, c.id),
+                                })
+                              }
+                            />
+                            <span>
+                              {c.name} {c.section}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
               <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer">
                 Create Staff Account
               </button>
@@ -870,22 +962,107 @@ export const SettingsPage: React.FC = () => {
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Email</th>
                   <th className="px-4 py-3">Role</th>
+                  <th className="px-4 py-3">Assigned Classes</th>
                   <th className="px-4 py-3">Department / Subjects</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {staff.map((u) => (
-                  <tr key={u.id}>
-                    <td className="px-4 py-3 font-bold text-slate-900">{u.name}</td>
-                    <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold uppercase text-[10px]">
-                        {u.role}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-slate-500">{u.subjects || '—'}</td>
-                  </tr>
-                ))}
+                {staff.map((u) => {
+                  const assigned: Array<{ id: number; name: string; section: string }> = u.assigned_classes || [];
+                  const isEditing = editingTeacherId === u.id;
+                  return (
+                    <tr key={u.id}>
+                      <td className="px-4 py-3 font-bold text-slate-900">{u.name}</td>
+                      <td className="px-4 py-3 text-slate-600">{u.email}</td>
+                      <td className="px-4 py-3">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold uppercase text-[10px]">
+                          {u.role}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {u.role !== 'teacher' ? (
+                          <span className="text-[11px] text-slate-400">Role-based</span>
+                        ) : isEditing ? (
+                          <div className="space-y-2 min-w-[200px]">
+                            {classesList.length === 0 ? (
+                              <span className="text-[11px] text-slate-500">No classes created yet.</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-1">
+                                {classesList.map((c) => {
+                                  const checked = editingClassIds.includes(c.id);
+                                  return (
+                                    <label
+                                      key={c.id}
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
+                                        checked
+                                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                                          : 'bg-white border-slate-200 text-slate-600'
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => setEditingClassIds(toggleClassSelection(editingClassIds, c.id))}
+                                      />
+                                      <span>
+                                        {c.name} {c.section}
+                                      </span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                disabled={savingClasses}
+                                onClick={() => handleSaveTeacherClasses(u.id)}
+                                className="px-2.5 py-1 rounded bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                {savingClasses ? 'Saving...' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingTeacherId(null)}
+                                className="px-2.5 py-1 rounded border border-slate-300 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {assigned.length > 0 ? (
+                              assigned.map((c) => (
+                                <span
+                                  key={c.id}
+                                  className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px]"
+                                >
+                                  {c.name} {c.section}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px]">
+                                None assigned
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTeacherId(u.id);
+                                setEditingClassIds(assigned.map((c) => c.id));
+                              }}
+                              className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                            >
+                              Assign
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{u.subjects || '—'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -138,3 +138,31 @@ export function requireRole(...roles: UserRole[]) {
     next();
   };
 }
+
+/** Teachers are strictly scoped to classes assigned to them by School Admin. */
+export function isTeacherScoped(req: Request): boolean {
+  return req.user?.role === 'teacher';
+}
+
+export async function canAccessClass(req: Request, classId: number | null | undefined): Promise<boolean> {
+  if (!req.user) return false;
+  if (req.user.role !== 'teacher') return true;
+  if (!classId || !Number.isInteger(classId) || classId <= 0 || !req.schoolId) return false;
+  const row = await db.queryOne<{ ok: number }>(
+    'SELECT 1 AS ok FROM teacher_classes WHERE school_id = $1 AND teacher_id = $2 AND class_id = $3',
+    [req.schoolId, req.user.id, classId]
+  );
+  return Boolean(row);
+}
+
+export async function canAccessStudent(req: Request, studentId: number): Promise<boolean> {
+  if (!req.user) return false;
+  if (req.user.role !== 'teacher') return true;
+  if (!req.schoolId) return false;
+  const student = await db.queryOne<{ class_id: number }>(
+    'SELECT class_id FROM students WHERE id = $1 AND school_id = $2',
+    [studentId, req.schoolId]
+  );
+  if (!student) return false;
+  return canAccessClass(req, student.class_id);
+}

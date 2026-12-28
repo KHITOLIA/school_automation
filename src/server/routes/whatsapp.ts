@@ -358,7 +358,15 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
 
   const [studentsCount, inquiriesStats, feeStats, waStats, upcomingExams, recentInquiries, recentMessages, recentRuns] =
     await Promise.all([
-      db.queryOne<{ total: string }>(`SELECT COUNT(*)::text AS total FROM students WHERE school_id = $1 AND status = 'active'`, [sid]),
+      role === 'teacher'
+        ? db.queryOne<{ total: string }>(
+            `SELECT COUNT(*)::text AS total
+             FROM students s
+             JOIN teacher_classes tc ON tc.school_id = s.school_id AND tc.class_id = s.class_id AND tc.teacher_id = $2
+             WHERE s.school_id = $1 AND s.status = 'active'`,
+            [sid, req.user!.id]
+          )
+        : db.queryOne<{ total: string }>(`SELECT COUNT(*)::text AS total FROM students WHERE school_id = $1 AND status = 'active'`, [sid]),
       canViewAdmissions
         ? db.queryOne<{ total: string; new_count: string; form_sent: string; admitted: string }>(
             `SELECT
@@ -380,26 +388,48 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
             [sid]
           )
         : Promise.resolve(null),
-      isAdmin || canViewAcademics || canViewFees
+      role === 'teacher'
         ? db.queryOne<{ total_sent: string; total_inbound: string; homework_sent: string; reminders_sent: string }>(
             `SELECT
-               COUNT(*) FILTER (WHERE direction = 'outbound')::text AS total_sent,
-               COUNT(*) FILTER (WHERE direction = 'inbound')::text AS total_inbound,
-               COUNT(*) FILTER (WHERE category = 'homework')::text AS homework_sent,
-               COUNT(*) FILTER (WHERE category IN ('exam_reminder', 'fee_reminder'))::text AS reminders_sent
-             FROM whatsapp_messages WHERE school_id = $1`,
-            [sid]
+               '0'::text AS total_sent,
+               '0'::text AS total_inbound,
+               COALESCE(SUM(h.sent_count), 0)::text AS homework_sent,
+               '0'::text AS reminders_sent
+             FROM homework h
+             JOIN teacher_classes tc ON tc.school_id = h.school_id AND tc.class_id = h.class_id AND tc.teacher_id = $2
+             WHERE h.school_id = $1`,
+            [sid, req.user!.id]
           )
-        : Promise.resolve(null),
-      canViewAcademics
+        : isAdmin || canViewFees
+          ? db.queryOne<{ total_sent: string; total_inbound: string; homework_sent: string; reminders_sent: string }>(
+              `SELECT
+                 COUNT(*) FILTER (WHERE direction = 'outbound')::text AS total_sent,
+                 COUNT(*) FILTER (WHERE direction = 'inbound')::text AS total_inbound,
+                 COUNT(*) FILTER (WHERE category = 'homework')::text AS homework_sent,
+                 COUNT(*) FILTER (WHERE category IN ('exam_reminder', 'fee_reminder'))::text AS reminders_sent
+               FROM whatsapp_messages WHERE school_id = $1`,
+              [sid]
+            )
+          : Promise.resolve(null),
+      role === 'teacher'
         ? db.query(
             `SELECT e.*, c.name AS class_name, c.section AS class_section
-             FROM exams e JOIN classes c ON c.id = e.class_id
+             FROM exams e
+             JOIN classes c ON c.id = e.class_id
+             JOIN teacher_classes tc ON tc.school_id = e.school_id AND tc.class_id = e.class_id AND tc.teacher_id = $2
              WHERE e.school_id = $1
              ORDER BY e.exam_date ASC LIMIT 5`,
-            [sid]
+            [sid, req.user!.id]
           )
-        : Promise.resolve({ rows: [] }),
+        : canViewAcademics
+          ? db.query(
+              `SELECT e.*, c.name AS class_name, c.section AS class_section
+               FROM exams e JOIN classes c ON c.id = e.class_id
+               WHERE e.school_id = $1
+               ORDER BY e.exam_date ASC LIMIT 5`,
+              [sid]
+            )
+          : Promise.resolve({ rows: [] }),
       canViewAdmissions
         ? db.query(`SELECT * FROM admission_inquiries WHERE school_id = $1 ORDER BY updated_at DESC LIMIT 5`, [sid])
         : Promise.resolve({ rows: [] }),

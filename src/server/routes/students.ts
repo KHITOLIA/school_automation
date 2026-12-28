@@ -1,52 +1,93 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
+import { canAccessClass, canAccessStudent, isTeacherScoped, requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { normalizePhone } from '../services/whatsapp.js';
 
 const router = Router();
 
 router.get('/classes', requireAuth, requireSchoolContext, async (req, res) => {
-  const result = await db.query(
-    `SELECT c.*, COUNT(s.id) FILTER (WHERE s.status = 'active')::int AS student_count
-     FROM classes c
-     LEFT JOIN students s ON s.class_id = c.id AND s.school_id = c.school_id
-     WHERE c.school_id = $1
-     GROUP BY c.id
-     ORDER BY c.display_order ASC, c.name ASC, c.section ASC`,
-    [req.schoolId!]
-  );
+  const result = isTeacherScoped(req)
+    ? await db.query(
+        `SELECT c.*, COUNT(s.id) FILTER (WHERE s.status = 'active')::int AS student_count
+         FROM classes c
+         JOIN teacher_classes tc ON tc.class_id = c.id AND tc.school_id = c.school_id AND tc.teacher_id = $2
+         LEFT JOIN students s ON s.class_id = c.id AND s.school_id = c.school_id
+         WHERE c.school_id = $1
+         GROUP BY c.id
+         ORDER BY c.display_order ASC, c.name ASC, c.section ASC`,
+        [req.schoolId!, req.user!.id]
+      )
+    : await db.query(
+        `SELECT c.*,
+                COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'active')::int AS student_count,
+                COALESCE(
+                  JSON_AGG(DISTINCT JSONB_BUILD_OBJECT('id', u.id, 'name', u.name))
+                  FILTER (WHERE u.id IS NOT NULL),
+                  '[]'::json
+                ) AS assigned_teachers
+         FROM classes c
+         LEFT JOIN students s ON s.class_id = c.id AND s.school_id = c.school_id
+         LEFT JOIN teacher_classes tc ON tc.class_id = c.id AND tc.school_id = c.school_id
+         LEFT JOIN users u ON u.id = tc.teacher_id AND u.school_id = c.school_id
+         WHERE c.school_id = $1
+         GROUP BY c.id
+         ORDER BY c.display_order ASC, c.name ASC, c.section ASC`,
+        [req.schoolId!]
+      );
   res.json({ classes: result.rows });
 });
 
 router.post('/classes', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
   try {
     const schema = z.object({
-      name: z.string().min(1),
-      section: z.string().min(1).default('A'),
-      classTeacherName: z.string().optional(),
-      displayOrder: z.number().int().optional(),
+      name: z.string().trim().min(1, 'Class name is required'),
+      section: z.string().trim().min(1, 'Section is required').default('A'),
+      classTeacherName: z.string().trim().optional().nullable(),
+      displayOrder: z.coerce.number().int().optional(),
+      teacherIds: z.array(z.coerce.number().int().positive()).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid class payload' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid class payload' });
       return;
     }
 
-    const created = await db.queryOne(
+    const created = await db.queryOne<{ id: number } & Record<string, any>>(
       `INSERT INTO classes (school_id, name, section, class_teacher_name, display_order)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
       [
         req.schoolId!,
-        parsed.data.name.trim(),
-        parsed.data.section.trim(),
+        parsed.data.name,
+        parsed.data.section,
         parsed.data.classTeacherName || null,
         parsed.data.displayOrder ?? 10,
       ]
     );
+
+    if (created && (req.user!.role === 'admin' || req.user!.role === 'super_admin') && parsed.data.teacherIds?.length) {
+      const uniqueTeachers = [...new Set(parsed.data.teacherIds)];
+      for (const tid of uniqueTeachers) {
+        const teacherRow = await db.queryOne<{ id: number }>(
+          "SELECT id FROM users WHERE id = $1 AND school_id = $2 AND role = 'teacher'",
+          [tid, req.schoolId!]
+        );
+        if (teacherRow) {
+          await db.query(
+            'INSERT INTO teacher_classes (school_id, teacher_id, class_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+            [req.schoolId!, tid, created.id]
+          );
+        }
+      }
+    }
+
     res.status(201).json({ classItem: created });
   } catch (err: any) {
+    if (err?.code === '23505' || String(err?.message).toLowerCase().includes('unique')) {
+      res.status(409).json({ error: `Class "${req.body?.name}" (${req.body?.section || 'A'}) already exists.` });
+      return;
+    }
     res.status(500).json({ error: err?.message || 'Failed to create class' });
   }
 });
@@ -58,6 +99,12 @@ router.get('/students', requireAuth, requireSchoolContext, async (req, res) => {
   const conditions: string[] = ['s.school_id = $1'];
   const params: unknown[] = [req.schoolId!];
 
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(
+      `EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id = s.school_id AND tc.class_id = s.class_id AND tc.teacher_id = $${params.length})`
+    );
+  }
   if (classId) {
     params.push(classId);
     conditions.push(`s.class_id = $${params.length}`);
@@ -81,31 +128,35 @@ router.get('/students', requireAuth, requireSchoolContext, async (req, res) => {
 });
 
 const studentSchema = z.object({
-  admissionNo: z.string().min(1),
-  rollNo: z.string().optional(),
-  fullName: z.string().min(2),
-  classId: z.number().int().positive(),
-  parentName: z.string().min(2),
-  parentWhatsapp: z.string().min(8),
-  secondaryPhone: z.string().optional(),
-  parentEmail: z.string().optional(),
+  admissionNo: z.string().trim().min(1, 'Admission No is required'),
+  rollNo: z.string().trim().nullish(),
+  fullName: z.string().trim().min(2, 'Student name must be at least 2 characters'),
+  classId: z.coerce.number().int().positive('Please select a class first'),
+  parentName: z.string().trim().min(2, 'Parent name must be at least 2 characters'),
+  parentWhatsapp: z.string().trim().min(8, 'Enter a valid parent WhatsApp number (min 8 digits)'),
+  secondaryPhone: z.string().trim().nullish(),
+  parentEmail: z.string().trim().nullish(),
   transportOpted: z.boolean().optional(),
-  transportRoute: z.string().optional(),
-  monthlyFeeAmount: z.number().int().nonnegative().optional(),
+  transportRoute: z.string().trim().nullish(),
+  monthlyFeeAmount: z.coerce.number().int().nonnegative().optional(),
   status: z.enum(['active', 'inactive', 'alumni']).optional(),
 });
 
-router.post('/students', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
+router.post('/students', requireAuth, requireRole('teacher', 'admission'), requireSchoolContext, async (req, res) => {
   try {
     const parsed = studentSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid student fields', details: parsed.error.flatten() });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid student fields', details: parsed.error.flatten() });
       return;
     }
     const d = parsed.data;
     const cls = await db.queryOne('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [d.classId, req.schoolId!]);
     if (!cls) {
       res.status(404).json({ error: 'Selected class not found for this school' });
+      return;
+    }
+    if (!(await canAccessClass(req, d.classId))) {
+      res.status(403).json({ error: 'You can only add students to classes assigned to you by the School Admin.' });
       return;
     }
 
@@ -117,11 +168,11 @@ router.post('/students', requireAuth, requireRole('admission'), requireSchoolCon
       RETURNING *`,
       [
         req.schoolId!,
-        d.admissionNo.trim(),
+        d.admissionNo,
         d.rollNo || null,
-        d.fullName.trim(),
+        d.fullName,
         d.classId,
-        d.parentName.trim(),
+        d.parentName,
         normalizePhone(d.parentWhatsapp),
         d.secondaryPhone ? normalizePhone(d.secondaryPhone) : null,
         d.parentEmail || null,
@@ -133,14 +184,26 @@ router.post('/students', requireAuth, requireRole('admission'), requireSchoolCon
     );
     res.status(201).json({ student: created });
   } catch (err: any) {
+    if (err?.code === '23505' || String(err?.message).toLowerCase().includes('unique')) {
+      res.status(409).json({ error: `A student with Admission No "${req.body?.admissionNo}" already exists.` });
+      return;
+    }
     res.status(500).json({ error: err?.message || 'Could not add student' });
   }
 });
 
-router.put('/students/:id', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
+router.put('/students/:id', requireAuth, requireRole('teacher', 'admission'), requireSchoolContext, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (!(await canAccessStudent(req, id))) {
+      res.status(403).json({ error: 'You can only edit students in your assigned classes.' });
+      return;
+    }
     const d = req.body;
+    if (d.classId !== undefined && d.classId !== null && !(await canAccessClass(req, Number(d.classId)))) {
+      res.status(403).json({ error: 'You cannot move a student into an unassigned class.' });
+      return;
+    }
     const updated = await db.queryOne(
       `UPDATE students SET
         roll_no = COALESCE($1, roll_no),
@@ -176,8 +239,13 @@ router.put('/students/:id', requireAuth, requireRole('admission'), requireSchool
   }
 });
 
-router.delete('/students/:id', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
-  await db.query('DELETE FROM students WHERE id = $1 AND school_id = $2', [Number(req.params.id), req.schoolId!]);
+router.delete('/students/:id', requireAuth, requireRole('teacher', 'admission'), requireSchoolContext, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!(await canAccessStudent(req, id))) {
+    res.status(403).json({ error: 'You can only remove students from your assigned classes.' });
+    return;
+  }
+  await db.query('DELETE FROM students WHERE id = $1 AND school_id = $2', [id, req.schoolId!]);
   res.json({ ok: true });
 });
 
@@ -192,7 +260,7 @@ router.get('/students/sample-csv', (_req, res) => {
   res.send(csv);
 });
 
-router.post('/students/import-csv', requireAuth, requireRole('admission'), requireSchoolContext, async (req, res) => {
+router.post('/students/import-csv', requireAuth, requireRole('teacher', 'admission'), requireSchoolContext, async (req, res) => {
   try {
     const csvText = String(req.body.csvText || '').trim();
     if (!csvText) {
@@ -207,8 +275,19 @@ router.post('/students/import-csv', requireAuth, requireRole('admission'), requi
     }
 
     const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-    let imported = 0;
     const schoolId = req.schoolId!;
+    const preparedRows: Array<{
+      admNo: string;
+      rollNo: string | null;
+      fullName: string;
+      classId: number;
+      parentName: string;
+      parentWhatsapp: string;
+      parentEmail: string | null;
+      transportOpted: boolean;
+      transportRoute: string | null;
+      monthlyFeeAmount: number;
+    }> = [];
 
     for (let i = 1; i < lines.length; i++) {
       const cols = lines[i].split(',').map((c) => c.trim());
@@ -224,7 +303,14 @@ router.post('/students/import-csv', requireAuth, requireRole('admission'), requi
         'SELECT id FROM classes WHERE school_id = $1 AND LOWER(name) = LOWER($2) AND LOWER(section) = LOWER($3)',
         [schoolId, row.class_name, section]
       );
-      if (!cls) {
+      if (isTeacherScoped(req)) {
+        if (!cls || !(await canAccessClass(req, cls.id))) {
+          res.status(403).json({
+            error: `Row ${i}: Class "${row.class_name} ${section}" is not assigned to you. Ask School Admin to create/assign it first.`,
+          });
+          return;
+        }
+      } else if (!cls) {
         cls = await db.queryOne<{ id: number }>(
           'INSERT INTO classes (school_id, name, section) VALUES ($1, $2, $3) RETURNING id',
           [schoolId, row.class_name, section]
@@ -232,6 +318,39 @@ router.post('/students/import-csv', requireAuth, requireRole('admission'), requi
       }
 
       const admNo = row.admission_no || `ADM-${Date.now()}-${i}`;
+      if (row.admission_no && isTeacherScoped(req)) {
+        const existingStudent = await db.queryOne<{ class_id: number }>(
+          'SELECT class_id FROM students WHERE school_id = $1 AND admission_no = $2',
+          [schoolId, admNo]
+        );
+        if (existingStudent && !(await canAccessClass(req, existingStudent.class_id))) {
+          res.status(403).json({
+            error: `Row ${i}: Student "${admNo}" belongs to another class that is not assigned to you.`,
+          });
+          return;
+        }
+      }
+
+      preparedRows.push({
+        admNo,
+        rollNo: row.roll_no || null,
+        fullName: row.full_name,
+        classId: cls!.id,
+        parentName: row.parent_name || 'Parent',
+        parentWhatsapp: normalizePhone(row.parent_whatsapp),
+        parentEmail: row.parent_email || null,
+        transportOpted: row.transport_opted === 'true' || row.transport_opted === 'yes',
+        transportRoute: row.transport_route || null,
+        monthlyFeeAmount: Number(row.monthly_fee_amount) || 4500,
+      });
+    }
+
+    if (preparedRows.length === 0) {
+      res.status(400).json({ error: 'No valid student rows found. Ensure full_name, parent_whatsapp, and class_name are filled.' });
+      return;
+    }
+
+    for (const r of preparedRows) {
       await db.query(
         `INSERT INTO students (
           school_id, admission_no, roll_no, full_name, class_id, parent_name, parent_whatsapp,
@@ -244,22 +363,21 @@ router.post('/students/import-csv', requireAuth, requireRole('admission'), requi
           parent_whatsapp = EXCLUDED.parent_whatsapp`,
         [
           schoolId,
-          admNo,
-          row.roll_no || null,
-          row.full_name,
-          cls!.id,
-          row.parent_name || 'Parent',
-          normalizePhone(row.parent_whatsapp),
-          row.parent_email || null,
-          row.transport_opted === 'true' || row.transport_opted === 'yes',
-          row.transport_route || null,
-          Number(row.monthly_fee_amount) || 4500,
+          r.admNo,
+          r.rollNo,
+          r.fullName,
+          r.classId,
+          r.parentName,
+          r.parentWhatsapp,
+          r.parentEmail,
+          r.transportOpted,
+          r.transportRoute,
+          r.monthlyFeeAmount,
         ]
       );
-      imported++;
     }
 
-    res.json({ imported });
+    res.json({ imported: preparedRows.length });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'CSV import failed' });
   }

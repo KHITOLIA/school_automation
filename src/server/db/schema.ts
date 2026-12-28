@@ -77,6 +77,14 @@ export async function runMigrations(): Promise<void> {
       UNIQUE (school_id, name, section)
     );
 
+    CREATE TABLE IF NOT EXISTS teacher_classes (
+      school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (teacher_id, class_id)
+    );
+
     CREATE TABLE IF NOT EXISTS students (
       id SERIAL PRIMARY KEY,
       school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
@@ -276,6 +284,7 @@ export async function runMigrations(): Promise<void> {
     );
 
     CREATE INDEX IF NOT EXISTS idx_students_school_class ON students(school_id, class_id);
+    CREATE INDEX IF NOT EXISTS idx_teacher_classes_school ON teacher_classes(school_id, teacher_id);
     CREATE INDEX IF NOT EXISTS idx_students_school_wa ON students(school_id, parent_whatsapp);
     CREATE INDEX IF NOT EXISTS idx_messages_school_phone ON whatsapp_messages(school_id, phone);
     CREATE INDEX IF NOT EXISTS idx_messages_school_created ON whatsapp_messages(school_id, created_at DESC);

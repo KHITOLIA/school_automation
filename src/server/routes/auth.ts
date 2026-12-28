@@ -314,9 +314,39 @@ router.get('/me', requireAuth, async (req, res) => {
   res.json({ user });
 });
 
+async function replaceTeacherClasses(schoolId: number, teacherId: number, classIds: number[]): Promise<void> {
+  const uniqueIds = [...new Set(classIds.filter((id) => Number.isInteger(id) && id > 0))];
+  await db.query('DELETE FROM teacher_classes WHERE school_id = $1 AND teacher_id = $2', [schoolId, teacherId]);
+  for (const cid of uniqueIds) {
+    const exists = await db.queryOne<{ id: number }>(
+      'SELECT id FROM classes WHERE id = $1 AND school_id = $2',
+      [cid, schoolId]
+    );
+    if (exists) {
+      await db.query(
+        'INSERT INTO teacher_classes (school_id, teacher_id, class_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        [schoolId, teacherId, cid]
+      );
+    }
+  }
+}
+
 router.get('/users', requireAuth, requireRole('admin'), requireSchoolContext, async (req, res) => {
   const result = await db.query(
-    'SELECT id, name, email, role, phone, subjects, is_active, created_at FROM users WHERE school_id = $1 ORDER BY id ASC',
+    `SELECT u.id, u.name, u.email, u.role, u.phone, u.subjects, u.is_active, u.created_at,
+            COALESCE(
+              JSON_AGG(
+                JSON_BUILD_OBJECT('id', c.id, 'name', c.name, 'section', c.section)
+                ORDER BY c.display_order ASC, c.name ASC, c.section ASC
+              ) FILTER (WHERE c.id IS NOT NULL),
+              '[]'::json
+            ) AS assigned_classes
+     FROM users u
+     LEFT JOIN teacher_classes tc ON tc.teacher_id = u.id AND tc.school_id = u.school_id
+     LEFT JOIN classes c ON c.id = tc.class_id AND c.school_id = u.school_id
+     WHERE u.school_id = $1
+     GROUP BY u.id
+     ORDER BY u.id ASC`,
     [req.schoolId!]
   );
   res.json({ users: result.rows });
@@ -331,6 +361,7 @@ router.post('/users', requireAuth, requireRole('admin'), requireSchoolContext, a
       role: z.enum(['admin', 'teacher', 'admission', 'accounts']),
       phone: z.string().optional(),
       subjects: z.string().optional(),
+      assignedClassIds: z.array(z.coerce.number().int().positive()).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -339,7 +370,7 @@ router.post('/users', requireAuth, requireRole('admin'), requireSchoolContext, a
     }
 
     const hash = await bcrypt.hash(parsed.data.password, 10);
-    const created = await db.queryOne(
+    const created = await db.queryOne<{ id: number } & Record<string, any>>(
       `INSERT INTO users (school_id, name, email, password_hash, role, phone, subjects)
        VALUES ($1, $2, LOWER($3), $4, $5, $6, $7)
        RETURNING id, name, email, role, phone, subjects, is_active, created_at`,
@@ -353,6 +384,9 @@ router.post('/users', requireAuth, requireRole('admin'), requireSchoolContext, a
         parsed.data.subjects || null,
       ]
     );
+    if (created && parsed.data.role === 'teacher' && parsed.data.assignedClassIds?.length) {
+      await replaceTeacherClasses(req.schoolId!, created.id, parsed.data.assignedClassIds);
+    }
     res.status(201).json({ user: created });
   } catch (err: any) {
     if (String(err?.message).toLowerCase().includes('unique')) {
@@ -360,6 +394,45 @@ router.post('/users', requireAuth, requireRole('admin'), requireSchoolContext, a
       return;
     }
     res.status(500).json({ error: err?.message || 'Could not create user' });
+  }
+});
+
+router.put('/users/:id/classes', requireAuth, requireRole('admin'), requireSchoolContext, async (req, res) => {
+  try {
+    const teacherId = Number(req.params.id);
+    const schema = z.object({
+      classIds: z.array(z.coerce.number().int().positive()),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Valid classIds array is required.' });
+      return;
+    }
+
+    const target = await db.queryOne<{ id: number; role: string }>(
+      'SELECT id, role FROM users WHERE id = $1 AND school_id = $2',
+      [teacherId, req.schoolId!]
+    );
+    if (!target) {
+      res.status(404).json({ error: 'Staff member not found for this school.' });
+      return;
+    }
+    if (target.role !== 'teacher') {
+      res.status(400).json({ error: 'Class assignments apply only to Teacher accounts.' });
+      return;
+    }
+
+    await replaceTeacherClasses(req.schoolId!, teacherId, parsed.data.classIds);
+    const assigned = await db.query(
+      `SELECT c.id, c.name, c.section
+       FROM classes c JOIN teacher_classes tc ON tc.class_id = c.id
+       WHERE tc.school_id = $1 AND tc.teacher_id = $2
+       ORDER BY c.display_order ASC, c.name ASC, c.section ASC`,
+      [req.schoolId!, teacherId]
+    );
+    res.json({ ok: true, assignedClasses: assigned.rows });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to update teacher classes' });
   }
 });
 

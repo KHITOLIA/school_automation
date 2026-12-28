@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
+import { canAccessClass, isTeacherScoped, requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -113,12 +113,17 @@ async function dispatchMaterialWhatsApp(schoolId: number, materialId: number): P
 }
 
 router.get('/exams', requireAuth, requireSchoolContext, async (req, res) => {
+  const params: unknown[] = [req.schoolId!];
+  const teacherFilter = isTeacherScoped(req)
+    ? (params.push(req.user!.id),
+      `AND EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id = e.school_id AND tc.class_id = e.class_id AND tc.teacher_id = $2)`)
+    : '';
   const result = await db.query(
     `SELECT e.*, c.name AS class_name, c.section AS class_section
      FROM exams e JOIN classes c ON c.id = e.class_id
-     WHERE e.school_id = $1
+     WHERE e.school_id = $1 ${teacherFilter}
      ORDER BY e.exam_date ASC, e.id DESC`,
-    [req.schoolId!]
+    params
   );
   res.json({ exams: result.rows });
 });
@@ -147,6 +152,10 @@ router.post('/exams', requireAuth, requireRole('teacher'), requireSchoolContext,
     const cls = await db.queryOne('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [d.classId, req.schoolId!]);
     if (!cls) {
       res.status(404).json({ error: 'Class not found for this school' });
+      return;
+    }
+    if (!(await canAccessClass(req, d.classId))) {
+      res.status(403).json({ error: 'You can only schedule exams for your assigned classes.' });
       return;
     }
 
@@ -179,22 +188,47 @@ router.post('/exams', requireAuth, requireRole('teacher'), requireSchoolContext,
 });
 
 router.post('/exams/:id/remind', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const exam = await db.queryOne<{ class_id: number }>('SELECT class_id FROM exams WHERE id = $1 AND school_id = $2', [
+    Number(req.params.id),
+    req.schoolId!,
+  ]);
+  if (!exam) {
+    res.status(404).json({ error: 'Exam not found' });
+    return;
+  }
+  if (!(await canAccessClass(req, exam.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   const sentCount = await dispatchExamReminder(req.schoolId!, Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
 router.delete('/exams/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const exam = await db.queryOne<{ class_id: number }>('SELECT class_id FROM exams WHERE id = $1 AND school_id = $2', [
+    Number(req.params.id),
+    req.schoolId!,
+  ]);
+  if (exam && !(await canAccessClass(req, exam.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   await db.query('DELETE FROM exams WHERE id = $1 AND school_id = $2', [Number(req.params.id), req.schoolId!]);
   res.json({ ok: true });
 });
 
 router.get('/materials', requireAuth, requireSchoolContext, async (req, res) => {
+  const params: unknown[] = [req.schoolId!];
+  const teacherFilter = isTeacherScoped(req)
+    ? (params.push(req.user!.id),
+      `AND EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id = m.school_id AND tc.class_id = m.class_id AND tc.teacher_id = $2)`)
+    : '';
   const result = await db.query(
     `SELECT m.*, c.name AS class_name, c.section AS class_section
      FROM study_materials m JOIN classes c ON c.id = m.class_id
-     WHERE m.school_id = $1
+     WHERE m.school_id = $1 ${teacherFilter}
      ORDER BY m.created_at DESC, m.id DESC`,
-    [req.schoolId!]
+    params
   );
   res.json({ materials: result.rows });
 });
@@ -222,6 +256,10 @@ router.post('/materials', requireAuth, requireRole('teacher'), requireSchoolCont
     const cls = await db.queryOne('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [d.classId, req.schoolId!]);
     if (!cls) {
       res.status(404).json({ error: 'Class not found for this school' });
+      return;
+    }
+    if (!(await canAccessClass(req, d.classId))) {
+      res.status(403).json({ error: 'You can only upload worksheets/exam sheets for your assigned classes.' });
       return;
     }
 
@@ -254,11 +292,31 @@ router.post('/materials', requireAuth, requireRole('teacher'), requireSchoolCont
 });
 
 router.post('/materials/:id/share', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const mat = await db.queryOne<{ class_id: number }>(
+    'SELECT class_id FROM study_materials WHERE id = $1 AND school_id = $2',
+    [Number(req.params.id), req.schoolId!]
+  );
+  if (!mat) {
+    res.status(404).json({ error: 'Study material not found' });
+    return;
+  }
+  if (!(await canAccessClass(req, mat.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   const sentCount = await dispatchMaterialWhatsApp(req.schoolId!, Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
 router.delete('/materials/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const mat = await db.queryOne<{ class_id: number }>(
+    'SELECT class_id FROM study_materials WHERE id = $1 AND school_id = $2',
+    [Number(req.params.id), req.schoolId!]
+  );
+  if (mat && !(await canAccessClass(req, mat.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   await db.query('DELETE FROM study_materials WHERE id = $1 AND school_id = $2', [
     Number(req.params.id),
     req.schoolId!,

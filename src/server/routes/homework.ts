@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
+import { canAccessClass, isTeacherScoped, requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -75,13 +75,23 @@ async function dispatchHomeworkWhatsApp(hw: {
 
 router.get('/homework', requireAuth, requireSchoolContext, async (req, res) => {
   const classId = req.query.classId ? Number(req.query.classId) : null;
+  const conditions: string[] = ['h.school_id = $1'];
   const params: unknown[] = [req.schoolId!];
-  const where = classId ? (params.push(classId), 'WHERE h.school_id = $1 AND h.class_id = $2') : 'WHERE h.school_id = $1';
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(
+      `EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id = h.school_id AND tc.class_id = h.class_id AND tc.teacher_id = $${params.length})`
+    );
+  }
+  if (classId) {
+    params.push(classId);
+    conditions.push(`h.class_id = $${params.length}`);
+  }
   const result = await db.query(
     `SELECT h.*, c.name AS class_name, c.section AS class_section
      FROM homework h
      JOIN classes c ON c.id = h.class_id
-     ${where}
+     WHERE ${conditions.join(' AND ')}
      ORDER BY h.created_at DESC, h.id DESC`,
     params
   );
@@ -111,6 +121,10 @@ router.post('/homework', requireAuth, requireRole('teacher'), requireSchoolConte
     const cls = await db.queryOne('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [d.classId, req.schoolId!]);
     if (!cls) {
       res.status(404).json({ error: 'Class not found for this school' });
+      return;
+    }
+    if (!(await canAccessClass(req, d.classId))) {
+      res.status(403).json({ error: 'You can only publish homework for classes assigned to you.' });
       return;
     }
 
@@ -155,11 +169,23 @@ router.post('/homework/:id/resend', requireAuth, requireRole('teacher'), require
     res.status(404).json({ error: 'Homework not found' });
     return;
   }
+  if (!(await canAccessClass(req, hw.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   const sentCount = await dispatchHomeworkWhatsApp(hw);
   res.json({ ok: true, sentCount });
 });
 
 router.delete('/homework/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const hw = await db.queryOne<{ class_id: number }>('SELECT class_id FROM homework WHERE id = $1 AND school_id = $2', [
+    Number(req.params.id),
+    req.schoolId!,
+  ]);
+  if (hw && !(await canAccessClass(req, hw.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   await db.query('DELETE FROM homework WHERE id = $1 AND school_id = $2', [Number(req.params.id), req.schoolId!]);
   res.json({ ok: true });
 });

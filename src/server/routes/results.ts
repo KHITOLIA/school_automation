@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
+import { canAccessClass, isTeacherScoped, requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -82,6 +82,12 @@ router.get('/results', requireAuth, requireSchoolContext, async (req, res) => {
 
   const conditions: string[] = ['r.school_id = $1'];
   const params: unknown[] = [req.schoolId!];
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(
+      `EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id = r.school_id AND tc.class_id = r.class_id AND tc.teacher_id = $${params.length})`
+    );
+  }
   if (classId) {
     params.push(classId);
     conditions.push(`r.class_id = $${params.length}`);
@@ -136,6 +142,10 @@ router.post('/results', requireAuth, requireRole('teacher'), requireSchoolContex
     );
     if (!student) {
       res.status(404).json({ error: 'Student not found for this school' });
+      return;
+    }
+    if (!(await canAccessClass(req, student.class_id))) {
+      res.status(403).json({ error: 'You can only publish marks for students in your assigned classes.' });
       return;
     }
 
@@ -197,6 +207,18 @@ router.post('/results', requireAuth, requireRole('teacher'), requireSchoolContex
 });
 
 router.post('/results/:id/send', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const row = await db.queryOne<{ class_id: number }>('SELECT class_id FROM exam_results WHERE id = $1 AND school_id = $2', [
+    Number(req.params.id),
+    req.schoolId!,
+  ]);
+  if (!row) {
+    res.status(404).json({ error: 'Result not found' });
+    return;
+  }
+  if (!(await canAccessClass(req, row.class_id))) {
+    res.status(403).json({ error: 'You can only send marks for your assigned classes.' });
+    return;
+  }
   const ok = await sendResultWhatsApp(req.schoolId!, Number(req.params.id));
   if (!ok) {
     res.status(404).json({ error: 'Result not found' });
@@ -211,6 +233,12 @@ router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), requir
 
   const conditions = ['school_id = $1', 'whatsapp_sent = FALSE'];
   const params: unknown[] = [req.schoolId!];
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(
+      `EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id = exam_results.school_id AND tc.class_id = exam_results.class_id AND tc.teacher_id = $${params.length})`
+    );
+  }
   if (examCycle) {
     params.push(examCycle);
     conditions.push(`exam_cycle = $${params.length}`);

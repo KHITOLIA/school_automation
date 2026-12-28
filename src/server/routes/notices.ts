@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
+import { canAccessClass, isTeacherScoped, requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
@@ -82,16 +82,23 @@ async function dispatchNoticeWhatsApp(schoolId: number, noticeId: number): Promi
 
 router.get('/notices', requireAuth, requireSchoolContext, async (req, res) => {
   const category = typeof req.query.category === 'string' ? req.query.category : '';
+  const conditions: string[] = ['n.school_id = $1'];
   const params: unknown[] = [req.schoolId!];
-  const where =
-    category && category !== 'all'
-      ? (params.push(category), 'WHERE n.school_id = $1 AND n.category = $2')
-      : 'WHERE n.school_id = $1';
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(
+      `(n.target_type = 'all' OR EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id = n.school_id AND tc.class_id = n.class_id AND tc.teacher_id = $${params.length}))`
+    );
+  }
+  if (category && category !== 'all') {
+    params.push(category);
+    conditions.push(`n.category = $${params.length}`);
+  }
   const result = await db.query(
     `SELECT n.*, c.name AS class_name, c.section AS class_section
      FROM notices_diary n
      LEFT JOIN classes c ON c.id = n.class_id
-     ${where}
+     WHERE ${conditions.join(' AND ')}
      ORDER BY n.created_at DESC, n.id DESC`,
     params
   );
@@ -119,6 +126,16 @@ router.post('/notices', requireAuth, requireRole('teacher'), requireSchoolContex
     }
 
     const d = parsed.data;
+    if (isTeacherScoped(req)) {
+      if (d.targetType === 'all') {
+        res.status(403).json({ error: 'Teachers can only publish notices to their assigned classes.' });
+        return;
+      }
+      if (!(await canAccessClass(req, d.classId))) {
+        res.status(403).json({ error: 'You can only publish notices for classes assigned to you.' });
+        return;
+      }
+    }
     const isScheduled = Boolean(d.scheduledFor && d.sendNow === false);
     const initialStatus = isScheduled ? 'scheduled' : 'draft';
 
@@ -157,11 +174,31 @@ router.post('/notices', requireAuth, requireRole('teacher'), requireSchoolContex
 });
 
 router.post('/notices/:id/send-now', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const notice = await db.queryOne<{ target_type: string; class_id: number | null }>(
+    'SELECT target_type, class_id FROM notices_diary WHERE id = $1 AND school_id = $2',
+    [Number(req.params.id), req.schoolId!]
+  );
+  if (!notice) {
+    res.status(404).json({ error: 'Notice not found' });
+    return;
+  }
+  if (isTeacherScoped(req) && (notice.target_type === 'all' || !(await canAccessClass(req, notice.class_id)))) {
+    res.status(403).json({ error: 'You can only send notices for your assigned classes.' });
+    return;
+  }
   const sentCount = await dispatchNoticeWhatsApp(req.schoolId!, Number(req.params.id));
   res.json({ ok: true, sentCount });
 });
 
 router.delete('/notices/:id', requireAuth, requireRole('teacher'), requireSchoolContext, async (req, res) => {
+  const notice = await db.queryOne<{ target_type: string; class_id: number | null }>(
+    'SELECT target_type, class_id FROM notices_diary WHERE id = $1 AND school_id = $2',
+    [Number(req.params.id), req.schoolId!]
+  );
+  if (notice && isTeacherScoped(req) && (notice.target_type === 'all' || !(await canAccessClass(req, notice.class_id)))) {
+    res.status(403).json({ error: 'You can only remove notices for your assigned classes.' });
+    return;
+  }
   await db.query('DELETE FROM notices_diary WHERE id = $1 AND school_id = $2', [
     Number(req.params.id),
     req.schoolId!,
