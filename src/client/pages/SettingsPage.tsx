@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
 import { api, clearAuth } from '../lib/api';
+import { MultiSelectDropdown } from '../components/MultiSelectDropdown';
 
 export const SettingsPage: React.FC = () => {
   const [tab, setTab] = useState<'school' | 'whatsapp' | 'staff'>('school');
@@ -21,17 +22,17 @@ export const SettingsPage: React.FC = () => {
     subjects: '',
     assignedClassIds: [] as number[],
   });
-  const [editingTeacherId, setEditingTeacherId] = useState<number | null>(null);
-  const [editingClassIds, setEditingClassIds] = useState<number[]>([]);
-  const [savingClasses, setSavingClasses] = useState(false);
   const [testPhone, setTestPhone] = useState('+919876543210');
   const [testingWa, setTestingWa] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
   const [resetText, setResetText] = useState('');
 
-  const toggleClassSelection = (ids: number[], classId: number): number[] =>
-    ids.includes(classId) ? ids.filter((id) => id !== classId) : [...ids, classId];
+  const classDropdownOptions = classesList.map((c) => ({
+    id: c.id,
+    label: `${c.name} ${c.section}`,
+    sublabel: `${c.student_count ?? 0} students`,
+  }));
 
   const load = async () => {
     const [sRes, uRes, cRes] = await Promise.all([
@@ -91,18 +92,14 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleSaveTeacherClasses = async (teacherId: number) => {
+  const handleSaveTeacherClasses = async (teacherId: number, classIds: number[]) => {
     setError(null);
-    setSavingClasses(true);
     try {
-      await api.put(`/api/auth/users/${teacherId}/classes`, { classIds: editingClassIds });
-      setEditingTeacherId(null);
+      await api.put(`/api/auth/users/${teacherId}/classes`, { classIds });
       notify('Assigned classes updated for teacher!');
       await load();
     } catch (err: any) {
       setError(err?.message || 'Could not update teacher class assignments.');
-    } finally {
-      setSavingClasses(false);
     }
   };
 
@@ -882,45 +879,18 @@ export const SettingsPage: React.FC = () => {
                 />
               </div>
               {newUser.role === 'teacher' && (
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div className="text-[11px] font-semibold text-slate-700">
-                    Assign Classes to Teacher (Only these students will be visible)
-                  </div>
-                  {classesList.length === 0 ? (
-                    <div className="text-[11px] text-slate-500">
-                      No classes created yet — create classes under <strong>Students &amp; Parents</strong> first, then assign here.
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {classesList.map((c) => {
-                        const checked = newUser.assignedClassIds.includes(c.id);
-                        return (
-                          <label
-                            key={c.id}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
-                              checked
-                                ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                                : 'bg-white border-slate-200 text-slate-600'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setNewUser({
-                                  ...newUser,
-                                  assignedClassIds: toggleClassSelection(newUser.assignedClassIds, c.id),
-                                })
-                              }
-                            />
-                            <span>
-                              {c.name} {c.section}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Assign Classes to Teacher
+                  </label>
+                  <MultiSelectDropdown
+                    options={classDropdownOptions}
+                    selectedIds={newUser.assignedClassIds}
+                    onChange={(ids) => setNewUser({ ...newUser, assignedClassIds: ids })}
+                    placeholder="Select classes (or assign later)..."
+                    searchPlaceholder="Search class..."
+                    emptyText="No classes yet — create classes under Students & Parents first."
+                  />
                 </div>
               )}
               <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer">
@@ -989,7 +959,8 @@ export const SettingsPage: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {staff.map((u) => {
                   const assigned: Array<{ id: number; name: string; section: string }> = u.assigned_classes || [];
-                  const isEditing = editingTeacherId === u.id;
+                  const visibleAssigned = assigned.slice(0, 2);
+                  const hiddenCount = assigned.length - visibleAssigned.length;
                   return (
                     <tr key={u.id}>
                       <td className="px-4 py-3 font-bold text-slate-900">{u.name}</td>
@@ -1002,80 +973,41 @@ export const SettingsPage: React.FC = () => {
                       <td className="px-4 py-3">
                         {u.role !== 'teacher' ? (
                           <span className="text-[11px] text-slate-400">Role-based</span>
-                        ) : isEditing ? (
-                          <div className="space-y-2 min-w-[200px]">
-                            {classesList.length === 0 ? (
-                              <span className="text-[11px] text-slate-500">No classes created yet.</span>
-                            ) : (
-                              <div className="flex flex-wrap gap-1">
-                                {classesList.map((c) => {
-                                  const checked = editingClassIds.includes(c.id);
-                                  return (
-                                    <label
-                                      key={c.id}
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
-                                        checked
-                                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                                          : 'bg-white border-slate-200 text-slate-600'
-                                      }`}
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        onChange={() => setEditingClassIds(toggleClassSelection(editingClassIds, c.id))}
-                                      />
-                                      <span>
-                                        {c.name} {c.section}
-                                      </span>
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            <div className="flex gap-1.5">
-                              <button
-                                type="button"
-                                disabled={savingClasses}
-                                onClick={() => handleSaveTeacherClasses(u.id)}
-                                className="px-2.5 py-1 rounded bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                              >
-                                {savingClasses ? 'Saving...' : 'Save'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingTeacherId(null)}
-                                className="px-2.5 py-1 rounded border border-slate-300 text-slate-600 text-[11px] font-semibold cursor-pointer"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {assigned.length > 0 ? (
-                              assigned.map((c) => (
-                                <span
-                                  key={c.id}
-                                  className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px]"
-                                >
-                                  {c.name} {c.section}
-                                </span>
-                              ))
+                            {visibleAssigned.length > 0 ? (
+                              <>
+                                {visibleAssigned.map((c) => (
+                                  <span
+                                    key={c.id}
+                                    className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px] whitespace-nowrap"
+                                  >
+                                    {c.name} {c.section}
+                                  </span>
+                                ))}
+                                {hiddenCount > 0 && (
+                                  <span
+                                    title={assigned.map((c) => `${c.name} ${c.section}`).join(', ')}
+                                    className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[10px] whitespace-nowrap"
+                                  >
+                                    +{hiddenCount} more
+                                  </span>
+                                )}
+                              </>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px]">
+                              <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px] whitespace-nowrap">
                                 None assigned
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingTeacherId(u.id);
-                                setEditingClassIds(assigned.map((c) => c.id));
-                              }}
-                              className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
-                            >
-                              Assign
-                            </button>
+                            <MultiSelectDropdown
+                              compact
+                              triggerLabel="Assign Classes"
+                              options={classDropdownOptions}
+                              selectedIds={assigned.map((c) => c.id)}
+                              onSave={(ids) => handleSaveTeacherClasses(u.id, ids)}
+                              searchPlaceholder="Search class..."
+                              emptyText="Create classes under Students & Parents first."
+                            />
                           </div>
                         )}
                       </td>
