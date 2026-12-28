@@ -39,14 +39,14 @@ export const FileUploadField: React.FC<FileUploadFieldProps> = ({
     <div>
       <label className="block text-xs font-semibold text-slate-600 mb-1.5">{label}</label>
       {value ? (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50/70 text-sm">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[#72182E]/30 bg-[#72182E]/10 text-sm">
           <div className="flex items-center gap-2 min-w-0">
-            <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
+            <FileText className="w-4 h-4 text-[#72182E] shrink-0" />
             <a
               href={`/api/files/${value.id}/${encodeURIComponent(value.name)}`}
               target="_blank"
               rel="noreferrer"
-              className="truncate font-medium text-emerald-900 hover:underline"
+              className="truncate font-medium text-[#72182E] hover:underline"
             >
               {value.name}
             </a>
@@ -54,7 +54,7 @@ export const FileUploadField: React.FC<FileUploadFieldProps> = ({
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="p-1 text-slate-500 hover:text-rose-600 rounded"
+            className="p-1 text-[#556358] hover:text-rose-700 rounded cursor-pointer"
             title="Remove attachment"
           >
             <X className="w-4 h-4" />
@@ -65,18 +65,18 @@ export const FileUploadField: React.FC<FileUploadFieldProps> = ({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-600 transition cursor-pointer"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-[#48554A]/35 bg-[#FAF6EC] hover:bg-[#EAE0CE] text-xs font-medium text-[#1E2720] transition cursor-pointer"
         >
           {uploading ? (
             <>
-              <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#72182E]" />
               Uploading to secure storage...
             </>
           ) : (
             <>
-              <Upload className="w-4 h-4 text-slate-500" />
+              <Upload className="w-4 h-4 text-[#72182E]" />
               <span>Upload PDF, Image, or Worksheet (Max 10 MB)</span>
-              <Paperclip className="w-3.5 h-3.5 text-slate-400" />
+              <Paperclip className="w-3.5 h-3.5 text-[#556358]" />
             </>
           )}
         </button>

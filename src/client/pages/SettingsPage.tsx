@@ -109,7 +109,7 @@ export const SettingsPage: React.FC = () => {
   };
 
   if (!settings) {
-    return <div className="py-16 text-center text-sm text-slate-500">Loading settings...</div>;
+    return <div className="py-16 text-center text-sm font-medium text-[#FAF5EB]">Loading settings...</div>;
   }
 
   return (

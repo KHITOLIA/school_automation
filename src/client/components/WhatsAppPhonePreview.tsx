@@ -86,7 +86,7 @@ export const WhatsAppPhonePreview: React.FC<WhatsAppPhonePreviewProps> = ({
   };
 
   return (
-    <div className="flex flex-col rounded-[28px] border-[6px] border-slate-900 bg-[#EFEAE2] shadow-xl overflow-hidden h-[610px]">
+    <div className="wa-phone-shell flex flex-col rounded-[28px] border-[6px] border-[#3F4B41] bg-[#EFEAE2] shadow-xl overflow-hidden h-[610px]">
       {/* WhatsApp Header */}
       <div className="bg-[#075E54] text-white px-4 py-3 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -181,7 +181,7 @@ export const WhatsAppPhonePreview: React.FC<WhatsAppPhonePreviewProps> = ({
           value={inputValue}
           onChange={(e) => onInputChange(e.target.value)}
           placeholder="Type as a parent on WhatsApp..."
-          className="flex-1 bg-white rounded-full px-3.5 py-2 text-xs border border-slate-200 focus:outline-none focus:border-emerald-600"
+          className="wa-phone-input flex-1 bg-white rounded-full px-3.5 py-2 text-xs border border-slate-200 focus:outline-none focus:border-emerald-600"
         />
         <button
           type="submit"

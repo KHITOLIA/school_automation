@@ -3,10 +3,10 @@ import { BellRing, CheckCircle2, CreditCard, ExternalLink, Plus, Send } from 'lu
 import { api, formatINR } from '../lib/api';
 
 const FEE_STATUS_BADGE: Record<string, string> = {
-  paid: 'bg-emerald-100 text-emerald-800',
-  pending: 'bg-amber-100 text-amber-800',
-  partial: 'bg-sky-100 text-sky-800',
-  overdue: 'bg-rose-100 text-rose-800',
+  paid: 'ep-keep-status bg-emerald-100 text-emerald-800',
+  pending: 'ep-keep-status bg-amber-100 text-amber-800',
+  partial: 'ep-keep-status bg-sky-100 text-sky-800',
+  overdue: 'ep-keep-status bg-rose-100 text-rose-800',
 };
 
 export const FeesPage: React.FC = () => {
@@ -139,7 +139,7 @@ export const FeesPage: React.FC = () => {
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
           <div className="text-xs font-semibold text-slate-500">Collected Fees</div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">{formatINR(summary.total_collected)}</div>
+          <div className="text-2xl font-bold ep-keep-status text-emerald-700 mt-1 tabular-nums">{formatINR(summary.total_collected)}</div>
           <div className="text-[11px] text-slate-500 mt-1">WhatsApp receipts sent automatically</div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
@@ -288,7 +288,7 @@ export const FeesPage: React.FC = () => {
                   <td className="px-4 py-3 tabular-nums">
                     <div className="font-bold text-slate-900">{formatINR(inv.amount_due)}</div>
                     {inv.amount_paid > 0 && (
-                      <div className="text-[11px] text-emerald-700">Paid: {formatINR(inv.amount_paid)}</div>
+                      <div className="text-[11px] ep-keep-status text-emerald-700">Paid: {formatINR(inv.amount_paid)}</div>
                     )}
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-600">{inv.due_date}</td>

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, GraduationCap, MessageSquareText, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, MessageSquareText, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, saveAuth } from '../lib/api';
 import { InstallAppButton } from '../components/InstallAppButton';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -75,32 +76,30 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F5] flex flex-col lg:flex-row">
-      <div className="lg:w-5/12 bg-slate-950 text-white p-8 lg:p-12 flex flex-col justify-between">
+    <div className="ep-shell min-h-screen flex flex-col lg:flex-row">
+      <div className="lg:w-5/12 bg-gradient-to-br from-[#58665A] via-[#4E5B50] to-[#414D43] text-[#FAF5EB] border-r border-[#F4EDE0]/20 p-8 lg:p-12 flex flex-col justify-between">
         <div>
-          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
+          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#72182E] border border-[#F4EDE0]/20 text-[#FAF5EB] text-xs font-semibold shadow-xs">
             <MessageSquareText className="w-4 h-4" />
             Multi-Tenant School WhatsApp SaaS
           </div>
 
-          <div className="mt-7 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg">
-              <GraduationCap className="w-6 h-6 text-white" />
-            </div>
+          <div className="mt-7 flex items-center gap-3.5">
+            <BrandLogo size="lg" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight">EduPulse AI</h1>
-              <p className="text-xs text-slate-400">
+              <h1 className="text-xl font-bold tracking-tight text-[#FAF5EB]">EduPulse AI</h1>
+              <p className="text-xs text-[#DCE5DA]">
                 {schoolInfo ? `${schoolInfo.name} Portal` : 'Agency Super Admin & School Workspaces'}
               </p>
             </div>
           </div>
 
-          <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-white">
+          <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-[#FAF5EB]">
             {needsSuperAdminSetup
               ? 'Create your Platform Super Admin account.'
               : 'One SaaS platform to onboard & automate unlimited schools.'}
           </h2>
-          <p className="mt-3 text-slate-300 text-xs lg:text-sm leading-relaxed">
+          <p className="mt-3 text-[#E3EAE0] text-xs lg:text-sm leading-relaxed">
             Onboard unlimited private schools with isolated databases, dedicated setup links, and per-school Twilio/Meta WhatsApp numbers.
           </p>
 
@@ -111,28 +110,28 @@ export const LoginPage: React.FC = () => {
               { title: 'Teachers / Admission / Accounts', desc: 'Role-scoped workspaces for homework, marks, leads & fee reminders.' },
               { title: 'Parents (Zero Login)', desc: 'Receive everything directly on WhatsApp + web admission/report links.' },
             ].map((role) => (
-              <div key={role.title} className="flex items-start gap-2.5 bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div key={role.title} className="flex items-start gap-2.5 bg-[#F4EDE0]/10 border border-[#F4EDE0]/20 rounded-xl p-3">
+                <CheckCircle2 className="w-4 h-4 text-[#FAF5EB] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-white">{role.title}: </span>
-                  <span className="text-slate-300">{role.desc}</span>
+                  <span className="font-semibold text-[#FAF5EB]">{role.title}: </span>
+                  <span className="text-[#E3EAE0]">{role.desc}</span>
                 </div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="mt-8 pt-5 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
+        <div className="mt-8 pt-5 border-t border-[#F4EDE0]/20 flex flex-wrap gap-3 text-xs">
           <InstallAppButton variant="dark" />
         </div>
       </div>
 
       <div className="lg:w-7/12 flex items-center justify-center p-6 lg:p-12">
         {checking ? (
-          <div className="text-sm text-slate-500">Checking platform status...</div>
+          <div className="text-sm font-medium text-[#FAF5EB]">Checking platform status...</div>
         ) : needsSuperAdminSetup ? (
           <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
               <Sparkles className="w-3.5 h-3.5" /> Initial Platform Setup
             </div>
             <h3 className="text-xl font-bold text-slate-900 mt-2">Create Super Admin Login</h3>

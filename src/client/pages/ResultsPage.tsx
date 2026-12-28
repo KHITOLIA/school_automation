@@ -137,7 +137,7 @@ export const ResultsPage: React.FC = () => {
               <Award className="w-4 h-4 text-emerald-700" />
               Enter Student Marks
             </div>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+            <span className="text-xs font-bold text-[#72182E] bg-[#72182E]/10 border border-[#72182E]/25 px-2.5 py-1 rounded-full">
               {totalObt}/{totalMax} ({livePct}%)
             </span>
           </div>

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Printer, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Printer } from 'lucide-react';
 import { formatDateTime } from '../lib/api';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const PublicGatePassPage: React.FC = () => {
   const { code } = useParams();
@@ -17,7 +18,7 @@ export const PublicGatePassPage: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+      <div className="ep-shell min-h-screen flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white rounded-2xl border border-rose-200 p-6 text-center space-y-2">
           <AlertTriangle className="w-8 h-8 text-rose-600 mx-auto" />
           <div className="text-sm font-bold text-rose-900">{error}</div>
@@ -28,44 +29,42 @@ export const PublicGatePassPage: React.FC = () => {
   }
 
   if (!data) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Verifying gate pass...</div>;
+    return <div className="ep-shell min-h-screen flex items-center justify-center text-sm text-[#FAF5EB]">Verifying gate pass...</div>;
   }
 
   const { gatePass, school } = data;
   const isToday = Boolean(gatePass.is_today);
 
   return (
-    <div className="min-h-screen bg-slate-100 py-8 px-4">
-      <div className="max-w-lg mx-auto mb-3 flex justify-end print:hidden">
+    <div className="ep-shell min-h-screen py-8 px-4">
+      <div className="max-w-lg mx-auto mb-3 flex justify-end print:hidden no-print">
         <button
           onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-bold cursor-pointer"
         >
           <Printer className="w-3.5 h-3.5" /> Print Gate Pass Slip
         </button>
       </div>
 
       <div className="max-w-lg mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="bg-slate-950 text-white p-5 flex items-center justify-between gap-3">
+        <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] p-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
+            <BrandLogo size="sm" />
             <div>
               <h1 className="text-base font-bold">{school?.school_name || 'School Security Gate Pass'}</h1>
-              <p className="text-[11px] text-slate-300">
+              <p className="text-[11px] text-[#DCE5DA]">
                 {school?.address} {school?.phone ? `· ${school.phone}` : ''}
               </p>
             </div>
           </div>
           <div className="text-right shrink-0">
-            <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Pass Code</div>
+            <div className="text-[10px] uppercase tracking-wider text-[#F4EDE0] font-semibold">Pass Code</div>
             <div className="text-sm font-mono font-bold text-white">{gatePass.pass_code}</div>
           </div>
         </div>
 
         <div
-          className={`px-5 py-3 flex items-center gap-2 text-xs font-bold border-b ${
+          className={`ep-keep-status px-5 py-3 flex items-center gap-2 text-xs font-bold border-b ${
             isToday
               ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
               : 'bg-amber-50 text-amber-900 border-amber-200'

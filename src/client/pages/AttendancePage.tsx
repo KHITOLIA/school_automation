@@ -301,10 +301,10 @@ export const AttendancePage: React.FC = () => {
 
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-4 py-3">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">Present: {counts.present}</span>
-              <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800">Absent: {counts.absent}</span>
-              <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800">Late: {counts.late}</span>
-              <span className="px-2.5 py-1 rounded-full bg-sky-50 text-sky-800">Leave: {counts.leave}</span>
+              <span className="ep-keep-status px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">Present: {counts.present}</span>
+              <span className="ep-keep-status px-2.5 py-1 rounded-full bg-rose-50 text-rose-800">Absent: {counts.absent}</span>
+              <span className="ep-keep-status px-2.5 py-1 rounded-full bg-amber-50 text-amber-800">Late: {counts.late}</span>
+              <span className="ep-keep-status px-2.5 py-1 rounded-full bg-sky-50 text-sky-800">Leave: {counts.leave}</span>
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer">
               <input
@@ -352,10 +352,10 @@ export const AttendancePage: React.FC = () => {
                           <div className="flex flex-wrap gap-1">
                             {(
                               [
-                                { val: 'present', label: 'Present', active: 'bg-emerald-700 text-white border-emerald-700' },
-                                { val: 'absent', label: 'Absent', active: 'bg-rose-600 text-white border-rose-600' },
-                                { val: 'late', label: 'Late', active: 'bg-amber-600 text-white border-amber-600' },
-                                { val: 'leave', label: 'Leave', active: 'bg-sky-700 text-white border-sky-700' },
+                                { val: 'present', label: 'Present', active: 'ep-keep-status bg-emerald-700 text-white border-emerald-700' },
+                                { val: 'absent', label: 'Absent', active: 'ep-keep-status bg-rose-600 text-white border-rose-600' },
+                                { val: 'late', label: 'Late', active: 'ep-keep-status bg-amber-600 text-white border-amber-600' },
+                                { val: 'leave', label: 'Leave', active: 'ep-keep-status bg-sky-700 text-white border-sky-700' },
                               ] as const
                             ).map((btn) => (
                               <button

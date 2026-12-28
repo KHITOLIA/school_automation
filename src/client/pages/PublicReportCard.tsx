@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Award, GraduationCap, Printer } from 'lucide-react';
+import { Award, Printer } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const PublicReportCard: React.FC = () => {
   const { token } = useParams();
@@ -21,36 +22,34 @@ export const PublicReportCard: React.FC = () => {
     return <div className="min-h-screen flex items-center justify-center text-sm text-rose-600">{error}</div>;
   }
   if (!data) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading digital report card...</div>;
+    return <div className="ep-shell min-h-screen flex items-center justify-center text-sm text-[#FAF5EB]">Loading digital report card...</div>;
   }
 
   const { reportCard: rc, school } = data;
 
   return (
-    <div className="min-h-screen bg-[#F7F8F5] py-8 px-4">
+    <div className="ep-shell min-h-screen py-8 px-4">
       <div className="max-w-3xl mx-auto space-y-4">
         <div className="flex justify-end no-print">
           <button
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-semibold cursor-pointer"
           >
             <Printer className="w-4 h-4" /> Print / Save PDF
           </button>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="bg-slate-950 text-white p-6 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-emerald-600 flex items-center justify-center">
-                <GraduationCap className="w-7 h-7" />
-              </div>
+          <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] p-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <BrandLogo size="lg" />
               <div>
                 <h1 className="text-xl font-bold">{school?.school_name}</h1>
-                <p className="text-xs text-slate-300">{school?.address} · {school?.phone}</p>
+                <p className="text-xs text-[#DCE5DA]">{school?.address} · {school?.phone}</p>
               </div>
             </div>
             <div className="text-right">
-              <div className="text-xs uppercase tracking-wider text-emerald-300 font-bold">Progress Report</div>
+              <div className="text-xs uppercase tracking-wider text-[#F4EDE0] font-bold">Progress Report</div>
               <div className="text-sm font-semibold">{rc.exam_cycle}</div>
             </div>
           </div>
@@ -98,16 +97,16 @@ export const PublicReportCard: React.FC = () => {
                     <td className="px-4 py-3 font-semibold text-slate-900">{s.subject}</td>
                     <td className="px-4 py-3 text-center font-bold tabular-nums">{s.marksObtained}</td>
                     <td className="px-4 py-3 text-center text-slate-600 tabular-nums">{s.maxMarks}</td>
-                    <td className="px-4 py-3 text-center font-bold text-emerald-700">{s.grade}</td>
+                    <td className="px-4 py-3 text-center font-bold text-[#72182E]">{s.grade}</td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-emerald-50 font-bold text-slate-900">
+              <tfoot className="bg-[#72182E]/10 font-bold text-[#1E2720]">
                 <tr>
                   <td className="px-4 py-3">Grand Total</td>
                   <td className="px-4 py-3 text-center tabular-nums">{rc.total_obtained}</td>
                   <td className="px-4 py-3 text-center tabular-nums">{rc.total_max}</td>
-                  <td className="px-4 py-3 text-center text-emerald-800">
+                  <td className="px-4 py-3 text-center text-[#72182E]">
                     {Number(rc.percentage).toFixed(1)}% ({rc.overall_grade})
                   </td>
                 </tr>

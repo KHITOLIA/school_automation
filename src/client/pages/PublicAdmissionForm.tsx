@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { CheckCircle2, GraduationCap, MapPin, Phone, Send } from 'lucide-react';
+import { CheckCircle2, MapPin, Phone, Send } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const PublicAdmissionForm: React.FC = () => {
   const { token, slug } = useParams();
@@ -65,22 +66,20 @@ export const PublicAdmissionForm: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F5] py-8 px-4">
+    <div className="ep-shell min-h-screen py-8 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
-        <div className="bg-slate-950 text-white rounded-2xl p-6 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0">
-              <GraduationCap className="w-6 h-6" />
-            </div>
+        <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] rounded-2xl p-6 shadow-sm border border-[#F4EDE0]/20">
+          <div className="flex items-center gap-3.5">
+            <BrandLogo size="md" />
             <div>
               <h1 className="text-xl font-bold">{school?.school_name || 'School Online Admission Form'}</h1>
-              <p className="text-xs text-emerald-300">Academic Session {school?.academic_session || '2026-27'} · Official Application</p>
+              <p className="text-xs text-[#DCE5DA]">Academic Session {school?.academic_session || '2026-27'} · Official Application</p>
             </div>
           </div>
           {school && (
-            <div className="mt-4 pt-3 border-t border-slate-800 flex flex-wrap gap-4 text-[11px] text-slate-300">
-              <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-emerald-400" /> {school.address}</span>
-              <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5 text-emerald-400" /> {school.phone}</span>
+            <div className="mt-4 pt-3 border-t border-[#F4EDE0]/20 flex flex-wrap gap-4 text-[11px] text-[#E3EAE0]">
+              <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#F4EDE0]" /> {school.address}</span>
+              <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5 text-[#F4EDE0]" /> {school.phone}</span>
             </div>
           )}
         </div>

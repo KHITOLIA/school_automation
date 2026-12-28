@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { CheckCircle2, GraduationCap, Printer } from 'lucide-react';
+import { CheckCircle2, Printer } from 'lucide-react';
 import { formatDateTime, formatINR } from '../lib/api';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const PublicReceiptPage: React.FC = () => {
   const { token } = useParams();
@@ -19,38 +20,36 @@ export const PublicReceiptPage: React.FC = () => {
     return <div className="min-h-screen flex items-center justify-center text-sm text-rose-600">{error}</div>;
   }
   if (!data) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading fee receipt...</div>;
+    return <div className="ep-shell min-h-screen flex items-center justify-center text-sm text-[#FAF5EB]">Loading fee receipt...</div>;
   }
 
   const { invoice, school } = data;
   const balance = Number(invoice.amount_due) - Number(invoice.amount_paid);
 
   return (
-    <div className="min-h-screen bg-slate-100 py-8 px-4">
-      <div className="max-w-2xl mx-auto mb-3 flex justify-end print:hidden">
+    <div className="ep-shell min-h-screen py-8 px-4">
+      <div className="max-w-2xl mx-auto mb-3 flex justify-end print:hidden no-print">
         <button
           onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-bold cursor-pointer"
         >
           <Printer className="w-3.5 h-3.5" /> Print / Save PDF Receipt
         </button>
       </div>
 
       <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="bg-slate-950 text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0">
-              <GraduationCap className="w-6 h-6" />
-            </div>
+            <BrandLogo size="md" />
             <div>
               <h1 className="text-lg font-bold">{school?.school_name || 'School Fee Receipt'}</h1>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-[#DCE5DA]">
                 {school?.address} {school?.phone ? `· ${school.phone}` : ''}
               </p>
             </div>
           </div>
           <div className="text-left sm:text-right">
-            <div className="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Official Fee Receipt</div>
+            <div className="text-[11px] uppercase tracking-wider text-[#F4EDE0] font-semibold">Official Fee Receipt</div>
             <div className="text-sm font-mono font-bold text-white mt-0.5">{invoice.invoice_no}</div>
           </div>
         </div>
@@ -133,8 +132,8 @@ export const PublicReceiptPage: React.FC = () => {
             </div>
 
             {balance <= 0 ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs uppercase">
-                <CheckCircle2 className="w-4 h-4" /> Paid in Full
+              <span className="ep-keep-status inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs uppercase">
+                <CheckCircle2 className="ep-keep-status w-4 h-4" /> Paid in Full
               </span>
             ) : (
               <span className="px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs uppercase">

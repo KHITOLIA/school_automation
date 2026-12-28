@@ -84,19 +84,19 @@ export const SuperAdminPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white p-6 lg:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="ep-hero rounded-2xl bg-gradient-to-br from-[#F6EFE3] to-[#EDE2CF] text-[#1E2720] border border-[#48554A]/20 p-6 lg:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+          <div className="inline-flex items-center text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
             Super Admin Control Center · Multi-Tenant SaaS
           </div>
-          <h1 className="text-2xl font-bold mt-1">Manage Unlimited Client Schools</h1>
-          <p className="text-xs text-slate-300 mt-1">
+          <h1 className="text-2xl font-bold mt-2 text-[#1E2720]">Manage Unlimited Client Schools</h1>
+          <p className="text-xs text-[#4F5B51] mt-1">
             Create a school client, share its unique Setup Link, and manage each school's isolated workspace &amp; WhatsApp webhook from one Render deployment.
           </p>
         </div>
         <button
           onClick={() => setShowCreate(!showCreate)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer shrink-0"
+          className="ep-keep-status inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-bold cursor-pointer shrink-0 shadow-xs"
         >
           <Plus className="w-4 h-4" /> Add New School Client
         </button>
@@ -145,7 +145,7 @@ export const SuperAdminPage: React.FC = () => {
       {/* Platform KPIs */}
       <div className="grid sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+          <div className="w-11 h-11 rounded-xl bg-[#72182E]/12 text-[#72182E] flex items-center justify-center">
             <Building2 className="w-5 h-5" />
           </div>
           <div>
@@ -154,7 +154,7 @@ export const SuperAdminPage: React.FC = () => {
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
+          <div className="w-11 h-11 rounded-xl bg-[#58665A]/15 text-[#424E44] flex items-center justify-center">
             <Users className="w-5 h-5" />
           </div>
           <div>
@@ -163,7 +163,7 @@ export const SuperAdminPage: React.FC = () => {
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center">
+          <div className="w-11 h-11 rounded-xl bg-[#72182E]/12 text-[#72182E] flex items-center justify-center">
             <MessageSquareText className="w-5 h-5" />
           </div>
           <div>
@@ -223,7 +223,7 @@ export const SuperAdminPage: React.FC = () => {
       {/* Schools List */}
       <div className="space-y-3">
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-400">Loading client schools...</div>
+          <div className="py-12 text-center text-sm font-medium text-[#FAF5EB]">Loading client schools...</div>
         ) : schools.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
             <Building2 className="w-8 h-8 text-slate-300 mx-auto" />
@@ -243,7 +243,7 @@ export const SuperAdminPage: React.FC = () => {
                       {s.slug}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      className={`ep-keep-status px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                         s.setup_completed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                       }`}
                     >

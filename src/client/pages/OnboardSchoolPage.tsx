@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, Building2, GraduationCap, Sparkles, UserCheck } from 'lucide-react';
+import { ArrowRight, Building2, Sparkles, UserCheck } from 'lucide-react';
 import { saveAuth } from '../lib/api';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const OnboardSchoolPage: React.FC = () => {
   const { token } = useParams();
@@ -59,18 +60,18 @@ export const OnboardSchoolPage: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading school onboarding...</div>;
+    return <div className="ep-shell min-h-screen flex items-center justify-center text-sm font-medium text-[#FAF5EB]">Loading school onboarding...</div>;
   }
 
   if (error && !school) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-rose-600 p-6">{error}</div>;
+    return <div className="ep-shell min-h-screen flex items-center justify-center text-sm font-semibold text-[#FAF5EB] p-6">{error}</div>;
   }
 
   if (school?.setup_completed) {
     return (
-      <div className="min-h-screen bg-[#F7F8F5] flex items-center justify-center p-6">
+      <div className="ep-shell min-h-screen flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-4">
-          <GraduationCap className="w-10 h-10 text-emerald-700 mx-auto" />
+          <div className="flex justify-center"><BrandLogo size="lg" /></div>
           <h1 className="text-xl font-bold text-slate-900">{school.name} is Already Set Up</h1>
           <p className="text-xs text-slate-500">This school has already created its Admin account.</p>
           <Link
@@ -85,14 +86,12 @@ export const OnboardSchoolPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8F5] py-10 px-4">
+    <div className="ep-shell min-h-screen py-10 px-4">
       <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-7 lg:p-8 space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center">
-            <GraduationCap className="w-6 h-6" />
-          </div>
+        <div className="flex items-center gap-3.5">
+          <BrandLogo size="md" />
           <div>
-            <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+            <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#72182E]">
               <Sparkles className="w-3 h-3" /> School Onboarding Wizard
             </div>
             <h1 className="text-xl font-bold text-slate-900">Set Up {school?.name}</h1>
