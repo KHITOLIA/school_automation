@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { canAccessClass, isTeacherScoped, requireAuth, requireRole } from '../middleware/auth.js';
 import {
   getPublicBaseUrl,
   getWhatsAppConfig,
@@ -86,6 +86,10 @@ router.get('/results', requireAuth, async (req, res) => {
 
   const conditions: string[] = [];
   const params: unknown[] = [];
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(`EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.class_id = r.class_id AND tc.teacher_id = $${params.length})`);
+  }
   if (classId) {
     params.push(classId);
     conditions.push(`r.class_id = $${params.length}`);
@@ -140,6 +144,10 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
     ]);
     if (!student) {
       res.status(404).json({ error: 'Student not found' });
+      return;
+    }
+    if (!(await canAccessClass(req, student.class_id))) {
+      res.status(403).json({ error: 'You can only publish marks for students in your assigned classes.' });
       return;
     }
 
@@ -211,6 +219,15 @@ router.post('/results', requireAuth, requireRole('teacher'), async (req, res) =>
 });
 
 router.post('/results/:id/send', requireAuth, requireRole('teacher'), async (req, res) => {
+  const row = await db.queryOne<{ class_id: number }>('SELECT class_id FROM exam_results WHERE id = $1', [Number(req.params.id)]);
+  if (!row) {
+    res.status(404).json({ error: 'Result not found' });
+    return;
+  }
+  if (!(await canAccessClass(req, row.class_id))) {
+    res.status(403).json({ error: 'You can only send marks for your assigned classes.' });
+    return;
+  }
   const dispatch = await sendResultWhatsApp(Number(req.params.id));
   if (!dispatch.found) {
     res.status(404).json({ error: 'Result not found' });
@@ -225,6 +242,10 @@ router.post('/results/bulk-publish', requireAuth, requireRole('teacher'), async 
 
   const conditions = ['whatsapp_sent = FALSE'];
   const params: unknown[] = [];
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(`EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.class_id = exam_results.class_id AND tc.teacher_id = $${params.length})`);
+  }
   if (examCycle) {
     params.push(examCycle);
     conditions.push(`exam_cycle = $${params.length}`);

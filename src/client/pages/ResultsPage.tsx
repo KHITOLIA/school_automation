@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, ExternalLink, Plus, Send, Trash2 } from 'lucide-react';
-import { api, apiUrl, formatDispatchResult, isNativeApp } from '../lib/api';
+import { api, apiUrl, formatDispatchResult, getStoredUser, isNativeApp } from '../lib/api';
 
 export const ResultsPage: React.FC = () => {
+  const user = getStoredUser();
+  const isTeacher = user?.role === 'teacher';
   const [results, setResults] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
   const [examCycle, setExamCycle] = useState('Unit Test 1 - 2026');
@@ -130,7 +132,9 @@ export const ResultsPage: React.FC = () => {
 
       {students.length === 0 && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
-          No students enrolled yet. Go to <strong>Students &amp; Parents</strong> to add students before entering marks.
+          {isTeacher
+            ? 'No students in your assigned classes yet. Ask Admin to assign your classes or add students first.'
+            : 'No students enrolled yet. Go to Students & Parents to add students before entering marks.'}
         </div>
       )}
 

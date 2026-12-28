@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Calendar, Clock, FileText, Send, Trash2 } from 'lucide-react';
-import { api, apiUrl, formatDateTime, formatDispatchResult } from '../lib/api';
+import { api, apiUrl, formatDateTime, formatDispatchResult, getStoredUser } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 const CATEGORIES = [
@@ -12,6 +12,8 @@ const CATEGORIES = [
 ];
 
 export const NoticesDiaryPage: React.FC = () => {
+  const user = getStoredUser();
+  const isTeacher = user?.role === 'teacher';
   const [notices, setNotices] = useState<any[]>([]);
   const [classes, setClasses] = useState<any[]>([]);
   const [filter, setFilter] = useState('all');
@@ -23,7 +25,7 @@ export const NoticesDiaryPage: React.FC = () => {
     category: 'daily_diary',
     title: '',
     content: '',
-    targetType: 'all',
+    targetType: isTeacher ? 'class' : 'all',
     classId: '',
     eventDate: '',
     sendNow: true,
@@ -142,17 +144,17 @@ export const NoticesDiaryPage: React.FC = () => {
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Audience</label>
               <select
-                value={form.targetType}
+                value={isTeacher ? 'class' : form.targetType}
                 onChange={(e) => setForm({ ...form, targetType: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               >
-                <option value="all">Entire School</option>
-                <option value="class">Specific Class</option>
+                {!isTeacher && <option value="all">Entire School</option>}
+                <option value="class">{isTeacher ? 'My Assigned Class' : 'Specific Class'}</option>
               </select>
             </div>
           </div>
 
-          {form.targetType === 'class' && (
+          {(isTeacher || form.targetType === 'class') && (
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Target Class &amp; Section *</label>
               <select
@@ -160,7 +162,13 @@ export const NoticesDiaryPage: React.FC = () => {
                 onChange={(e) => setForm({ ...form, classId: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               >
-                <option value="">{classes.length === 0 ? 'Create a class first' : 'Select Class & Section'}</option>
+                <option value="">
+                  {classes.length === 0
+                    ? isTeacher
+                      ? 'No classes assigned to you yet'
+                      : 'Create a class first'
+                    : 'Select Class & Section'}
+                </option>
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} {c.section}

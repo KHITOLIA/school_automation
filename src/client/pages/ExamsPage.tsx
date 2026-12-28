@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, CalendarClock, FileSpreadsheet, FileText, Send, Share2, Trash2 } from 'lucide-react';
-import { api, apiUrl, formatDateTime, formatDispatchResult } from '../lib/api';
+import { api, apiUrl, formatDateTime, formatDispatchResult, getStoredUser } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
 
 export const ExamsPage: React.FC = () => {
+  const user = getStoredUser();
+  const isTeacher = user?.role === 'teacher';
   const [tab, setTab] = useState<'schedule' | 'sheets'>('schedule');
   const [classes, setClasses] = useState<any[]>([]);
   const [exams, setExams] = useState<any[]>([]);
@@ -199,7 +201,9 @@ export const ExamsPage: React.FC = () => {
 
       {classes.length === 0 && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
-          No classes found yet. Go to <strong>Students &amp; Parents</strong> to create a class and add students first.
+          {isTeacher
+            ? 'No classes assigned to you yet. Ask your School Admin to assign your classes under School & API Setup → Staff Accounts.'
+            : 'No classes found yet. Go to Students & Parents to create a class and add students first.'}
         </div>
       )}
 

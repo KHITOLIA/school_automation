@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { canAccessClass, isTeacherScoped, requireAuth, requireRole } from '../middleware/auth.js';
 import {
   getPublicBaseUrl,
   getWhatsAppConfig,
@@ -76,8 +76,17 @@ async function dispatchHomeworkWhatsApp(hw: {
 
 router.get('/homework', requireAuth, async (req, res) => {
   const classId = req.query.classId ? Number(req.query.classId) : null;
+  const conditions: string[] = [];
   const params: unknown[] = [];
-  const where = classId ? (params.push(classId), 'WHERE h.class_id = $1') : '';
+  if (isTeacherScoped(req)) {
+    params.push(req.user!.id);
+    conditions.push(`EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.class_id = h.class_id AND tc.teacher_id = $${params.length})`);
+  }
+  if (classId) {
+    params.push(classId);
+    conditions.push(`h.class_id = $${params.length}`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const result = await db.query(
     `SELECT h.*, c.name AS class_name, c.section AS class_section
      FROM homework h
@@ -109,6 +118,10 @@ router.post('/homework', requireAuth, requireRole('teacher'), async (req, res) =
     }
 
     const d = parsed.data;
+    if (!(await canAccessClass(req, d.classId))) {
+      res.status(403).json({ error: 'You can only publish homework for classes assigned to you.' });
+      return;
+    }
     const autoSend = d.autoSend !== false;
     const created = await db.queryOne<any>(
       `INSERT INTO homework (
@@ -154,11 +167,20 @@ router.post('/homework/:id/resend', requireAuth, requireRole('teacher'), async (
     res.status(404).json({ error: 'Homework not found' });
     return;
   }
+  if (!(await canAccessClass(req, hw.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   const dispatch = await dispatchHomeworkWhatsApp(hw);
   res.json({ ok: dispatch.failedCount === 0, ...dispatch });
 });
 
 router.delete('/homework/:id', requireAuth, requireRole('teacher'), async (req, res) => {
+  const hw = await db.queryOne<{ class_id: number }>('SELECT class_id FROM homework WHERE id = $1', [Number(req.params.id)]);
+  if (hw && !(await canAccessClass(req, hw.class_id))) {
+    res.status(403).json({ error: 'You do not have access to this class.' });
+    return;
+  }
   await db.query('DELETE FROM homework WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });
