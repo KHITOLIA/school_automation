@@ -313,7 +313,7 @@ router.post('/whatsapp/threads/:phone/toggle-bot', requireAuth, requireRole('adm
   res.json({ ok: true, botPaused: paused });
 });
 
-router.get('/whatsapp/logs', requireAuth, requireSchoolContext, async (req, res) => {
+router.get('/whatsapp/logs', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
   const category = typeof req.query.category === 'string' ? req.query.category : '';
   const direction = typeof req.query.direction === 'string' ? req.query.direction : '';
 
@@ -340,7 +340,7 @@ router.post('/automations/run-now', requireAuth, requireRole('accounts'), requir
   res.json(result);
 });
 
-router.get('/automations/runs', requireAuth, requireSchoolContext, async (req, res) => {
+router.get('/automations/runs', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
   const runs = await db.query(
     'SELECT * FROM automation_runs WHERE school_id = $1 ORDER BY created_at DESC LIMIT 50',
     [req.schoolId!]
@@ -350,45 +350,65 @@ router.get('/automations/runs', requireAuth, requireSchoolContext, async (req, r
 
 router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req, res) => {
   const sid = req.schoolId!;
+  const role = req.user!.role;
+  const isAdmin = role === 'admin' || role === 'super_admin';
+  const canViewAdmissions = isAdmin || role === 'admission';
+  const canViewFees = isAdmin || role === 'accounts';
+  const canViewAcademics = isAdmin || role === 'teacher';
+
   const [studentsCount, inquiriesStats, feeStats, waStats, upcomingExams, recentInquiries, recentMessages, recentRuns] =
     await Promise.all([
       db.queryOne<{ total: string }>(`SELECT COUNT(*)::text AS total FROM students WHERE school_id = $1 AND status = 'active'`, [sid]),
-      db.queryOne<{ total: string; new_count: string; form_sent: string; admitted: string }>(
-        `SELECT
-           COUNT(*)::text AS total,
-           COUNT(*) FILTER (WHERE status IN ('new', 'form_submitted', 'follow_up'))::text AS new_count,
-           COUNT(*) FILTER (WHERE status = 'form_sent')::text AS form_sent,
-           COUNT(*) FILTER (WHERE status = 'admitted')::text AS admitted
-         FROM admission_inquiries WHERE school_id = $1`,
-        [sid]
-      ),
-      db.queryOne<{ pending_amount: string; overdue_count: string; collected_amount: string }>(
-        `SELECT
-           COALESCE(SUM(amount_due - amount_paid) FILTER (WHERE status != 'paid'), 0)::text AS pending_amount,
-           COUNT(*) FILTER (WHERE status = 'overdue')::text AS overdue_count,
-           COALESCE(SUM(amount_paid), 0)::text AS collected_amount
-         FROM fee_invoices WHERE school_id = $1`,
-        [sid]
-      ),
-      db.queryOne<{ total_sent: string; total_inbound: string; homework_sent: string; reminders_sent: string }>(
-        `SELECT
-           COUNT(*) FILTER (WHERE direction = 'outbound')::text AS total_sent,
-           COUNT(*) FILTER (WHERE direction = 'inbound')::text AS total_inbound,
-           COUNT(*) FILTER (WHERE category = 'homework')::text AS homework_sent,
-           COUNT(*) FILTER (WHERE category IN ('exam_reminder', 'fee_reminder'))::text AS reminders_sent
-         FROM whatsapp_messages WHERE school_id = $1`,
-        [sid]
-      ),
-      db.query(
-        `SELECT e.*, c.name AS class_name, c.section AS class_section
-         FROM exams e JOIN classes c ON c.id = e.class_id
-         WHERE e.school_id = $1
-         ORDER BY e.exam_date ASC LIMIT 5`,
-        [sid]
-      ),
-      db.query(`SELECT * FROM admission_inquiries WHERE school_id = $1 ORDER BY updated_at DESC LIMIT 5`, [sid]),
-      db.query(`SELECT * FROM whatsapp_messages WHERE school_id = $1 ORDER BY created_at DESC, id DESC LIMIT 8`, [sid]),
-      db.query(`SELECT * FROM automation_runs WHERE school_id = $1 ORDER BY created_at DESC LIMIT 5`, [sid]),
+      canViewAdmissions
+        ? db.queryOne<{ total: string; new_count: string; form_sent: string; admitted: string }>(
+            `SELECT
+               COUNT(*)::text AS total,
+               COUNT(*) FILTER (WHERE status IN ('new', 'form_submitted', 'follow_up'))::text AS new_count,
+               COUNT(*) FILTER (WHERE status = 'form_sent')::text AS form_sent,
+               COUNT(*) FILTER (WHERE status = 'admitted')::text AS admitted
+             FROM admission_inquiries WHERE school_id = $1`,
+            [sid]
+          )
+        : Promise.resolve(null),
+      canViewFees
+        ? db.queryOne<{ pending_amount: string; overdue_count: string; collected_amount: string }>(
+            `SELECT
+               COALESCE(SUM(amount_due - amount_paid) FILTER (WHERE status != 'paid'), 0)::text AS pending_amount,
+               COUNT(*) FILTER (WHERE status = 'overdue')::text AS overdue_count,
+               COALESCE(SUM(amount_paid), 0)::text AS collected_amount
+             FROM fee_invoices WHERE school_id = $1`,
+            [sid]
+          )
+        : Promise.resolve(null),
+      isAdmin || canViewAcademics || canViewFees
+        ? db.queryOne<{ total_sent: string; total_inbound: string; homework_sent: string; reminders_sent: string }>(
+            `SELECT
+               COUNT(*) FILTER (WHERE direction = 'outbound')::text AS total_sent,
+               COUNT(*) FILTER (WHERE direction = 'inbound')::text AS total_inbound,
+               COUNT(*) FILTER (WHERE category = 'homework')::text AS homework_sent,
+               COUNT(*) FILTER (WHERE category IN ('exam_reminder', 'fee_reminder'))::text AS reminders_sent
+             FROM whatsapp_messages WHERE school_id = $1`,
+            [sid]
+          )
+        : Promise.resolve(null),
+      canViewAcademics
+        ? db.query(
+            `SELECT e.*, c.name AS class_name, c.section AS class_section
+             FROM exams e JOIN classes c ON c.id = e.class_id
+             WHERE e.school_id = $1
+             ORDER BY e.exam_date ASC LIMIT 5`,
+            [sid]
+          )
+        : Promise.resolve({ rows: [] }),
+      canViewAdmissions
+        ? db.query(`SELECT * FROM admission_inquiries WHERE school_id = $1 ORDER BY updated_at DESC LIMIT 5`, [sid])
+        : Promise.resolve({ rows: [] }),
+      isAdmin
+        ? db.query(`SELECT * FROM whatsapp_messages WHERE school_id = $1 ORDER BY created_at DESC, id DESC LIMIT 8`, [sid])
+        : Promise.resolve({ rows: [] }),
+      canViewFees
+        ? db.query(`SELECT * FROM automation_runs WHERE school_id = $1 ORDER BY created_at DESC LIMIT 5`, [sid])
+        : Promise.resolve({ rows: [] }),
     ]);
 
   const school = await db.queryOne<{ school_name: string; whatsapp_provider: string; scheduler_enabled: boolean; slug: string }>(
@@ -401,16 +421,16 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
     school,
     stats: {
       activeStudents: Number(studentsCount?.total || 0),
-      totalInquiries: Number(inquiriesStats?.total || 0),
-      activeLeads: Number(inquiriesStats?.new_count || 0),
-      admittedLeads: Number(inquiriesStats?.admitted || 0),
-      pendingFees: Number(feeStats?.pending_amount || 0),
-      collectedFees: Number(feeStats?.collected_amount || 0),
-      overdueInvoices: Number(feeStats?.overdue_count || 0),
-      whatsappSent: Number(waStats?.total_sent || 0),
-      whatsappInbound: Number(waStats?.total_inbound || 0),
-      homeworkDispatched: Number(waStats?.homework_sent || 0),
-      autoRemindersSent: Number(waStats?.reminders_sent || 0),
+      totalInquiries: canViewAdmissions ? Number(inquiriesStats?.total || 0) : 0,
+      activeLeads: canViewAdmissions ? Number(inquiriesStats?.new_count || 0) : 0,
+      admittedLeads: canViewAdmissions ? Number(inquiriesStats?.admitted || 0) : 0,
+      pendingFees: canViewFees ? Number(feeStats?.pending_amount || 0) : 0,
+      collectedFees: canViewFees ? Number(feeStats?.collected_amount || 0) : 0,
+      overdueInvoices: canViewFees ? Number(feeStats?.overdue_count || 0) : 0,
+      whatsappSent: isAdmin ? Number(waStats?.total_sent || 0) : 0,
+      whatsappInbound: isAdmin ? Number(waStats?.total_inbound || 0) : 0,
+      homeworkDispatched: canViewAcademics ? Number(waStats?.homework_sent || 0) : 0,
+      autoRemindersSent: canViewFees ? Number(waStats?.reminders_sent || 0) : 0,
     },
     upcomingExams: upcomingExams.rows,
     recentInquiries: recentInquiries.rows,

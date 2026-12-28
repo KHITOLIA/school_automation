@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { getActiveSchool, getStoredUser, getToken } from './lib/api';
+import { getActiveSchool, getStoredUser, getToken, type UserSession } from './lib/api';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { SuperAdminPage } from './pages/SuperAdminPage';
@@ -22,6 +22,27 @@ import { PublicReportCard } from './pages/PublicReportCard';
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   if (!getToken()) {
     return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+};
+
+const RoleRoute: React.FC<{ roles: Array<Exclude<UserSession['role'], 'super_admin'>>; children: React.ReactNode }> = ({
+  roles,
+  children,
+}) => {
+  const user = getStoredUser();
+  if (!user) return <Navigate to="/login" replace />;
+  const effectiveRole = user.role === 'super_admin' ? 'admin' : user.role;
+  if (!roles.includes(effectiveRole)) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+};
+
+const SuperAdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const user = getStoredUser();
+  if (user?.role !== 'super_admin') {
+    return <Navigate to="/" replace />;
   }
   return <>{children}</>;
 };
@@ -56,17 +77,94 @@ export const App: React.FC = () => {
           }
         >
           <Route index element={<SchoolHomeRoute />} />
-          <Route path="super-admin" element={<SuperAdminPage />} />
-          <Route path="whatsapp" element={<WhatsAppInboxPage />} />
-          <Route path="admissions" element={<AdmissionsPage />} />
-          <Route path="students" element={<StudentsPage />} />
-          <Route path="homework" element={<HomeworkPage />} />
-          <Route path="exams" element={<ExamsPage />} />
-          <Route path="notices" element={<NoticesDiaryPage />} />
-          <Route path="results" element={<ResultsPage />} />
-          <Route path="fees" element={<FeesPage />} />
-          <Route path="logs" element={<AutomationLogsPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route
+            path="super-admin"
+            element={
+              <SuperAdminRoute>
+                <SuperAdminPage />
+              </SuperAdminRoute>
+            }
+          />
+          <Route
+            path="whatsapp"
+            element={
+              <RoleRoute roles={['admin', 'admission']}>
+                <WhatsAppInboxPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="admissions"
+            element={
+              <RoleRoute roles={['admin', 'admission']}>
+                <AdmissionsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="students"
+            element={
+              <RoleRoute roles={['admin', 'teacher', 'admission', 'accounts']}>
+                <StudentsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="homework"
+            element={
+              <RoleRoute roles={['admin', 'teacher']}>
+                <HomeworkPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="exams"
+            element={
+              <RoleRoute roles={['admin', 'teacher']}>
+                <ExamsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="notices"
+            element={
+              <RoleRoute roles={['admin', 'teacher']}>
+                <NoticesDiaryPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="results"
+            element={
+              <RoleRoute roles={['admin', 'teacher']}>
+                <ResultsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="fees"
+            element={
+              <RoleRoute roles={['admin', 'accounts']}>
+                <FeesPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="logs"
+            element={
+              <RoleRoute roles={['admin', 'accounts']}>
+                <AutomationLogsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="settings"
+            element={
+              <RoleRoute roles={['admin']}>
+                <SettingsPage />
+              </RoleRoute>
+            }
+          />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
