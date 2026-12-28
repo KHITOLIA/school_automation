@@ -7,7 +7,7 @@ const STATUS_COLORS: Record<string, string> = {
   form_sent: 'bg-violet-100 text-violet-800',
   form_submitted: 'bg-amber-100 text-amber-800',
   follow_up: 'bg-orange-100 text-orange-800',
-  admitted: 'bg-emerald-100 text-emerald-800',
+  admitted: 'ep-keep-status bg-emerald-100 text-emerald-800',
   closed: 'bg-slate-200 text-slate-600',
 };
 

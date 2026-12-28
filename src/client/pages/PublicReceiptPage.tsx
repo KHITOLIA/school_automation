@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { CheckCircle2, GraduationCap, Printer, Receipt } from 'lucide-react';
+import { CheckCircle2, Printer, Receipt } from 'lucide-react';
 import { apiUrl, formatDateTime, formatINR } from '../lib/api';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const PublicReceiptPage: React.FC = () => {
   const { token } = useParams();
@@ -22,40 +23,38 @@ export const PublicReceiptPage: React.FC = () => {
     return <div className="min-h-screen flex items-center justify-center text-sm text-rose-600">{error}</div>;
   }
   if (!data) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading fee receipt...</div>;
+    return <div className="ep-shell min-h-screen flex items-center justify-center text-sm text-[#FAF5EB]">Loading fee receipt...</div>;
   }
 
   const { invoice: inv, school } = data;
   const balance = Math.max(0, Number(inv.amount_due || 0) - Number(inv.amount_paid || 0));
 
   return (
-    <div className="min-h-screen bg-[#F7F8F5] py-8 px-4">
+    <div className="ep-shell min-h-screen py-8 px-4">
       <div className="max-w-2xl mx-auto space-y-4">
         <div className="flex justify-end no-print">
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-semibold cursor-pointer"
           >
             <Printer className="w-4 h-4" /> Print / Save Fee Receipt PDF
           </button>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="bg-slate-950 text-white p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] p-6 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0">
-                <GraduationCap className="w-6 h-6" />
-              </div>
+              <BrandLogo size="md" />
               <div>
                 <h1 className="text-lg font-bold">{school?.school_name}</h1>
-                <p className="text-xs text-slate-300">
+                <p className="text-xs text-[#DCE5DA]">
                   {school?.address} · {school?.phone}
                 </p>
               </div>
             </div>
             <div className="text-right">
-              <div className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider text-emerald-300 font-bold">
+              <div className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider text-[#F4EDE0] font-bold">
                 <Receipt className="w-3.5 h-3.5" /> Official Fee Receipt
               </div>
               <div className="text-sm font-mono font-bold mt-0.5">{inv.invoice_no}</div>

@@ -5,10 +5,10 @@ import { api, formatDateTime, formatDispatchResult, getStoredUser } from '../lib
 type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
 
 const STATUS_STYLES: Record<AttendanceStatus, string> = {
-  present: 'bg-emerald-600 text-white border-emerald-600',
-  absent: 'bg-rose-600 text-white border-rose-600',
-  late: 'bg-amber-500 text-white border-amber-500',
-  leave: 'bg-sky-600 text-white border-sky-600',
+  present: 'ep-keep-status bg-emerald-600 text-white border-emerald-600',
+  absent: 'ep-keep-status bg-rose-600 text-white border-rose-600',
+  late: 'ep-keep-status bg-amber-500 text-white border-amber-500',
+  leave: 'ep-keep-status bg-sky-600 text-white border-sky-600',
 };
 
 export const AttendancePage: React.FC = () => {
@@ -297,10 +297,10 @@ export const AttendancePage: React.FC = () => {
             {entries.length > 0 && (
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex gap-2 text-[11px] font-bold">
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">Present: {counts.present}</span>
-                  <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800">Absent: {counts.absent}</span>
-                  <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800">Late: {counts.late}</span>
-                  <span className="px-2.5 py-1 rounded-full bg-sky-50 text-sky-800">Leave: {counts.leave}</span>
+                  <span className="ep-keep-status px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">Present: {counts.present}</span>
+                  <span className="ep-keep-status px-2.5 py-1 rounded-full bg-rose-50 text-rose-800">Absent: {counts.absent}</span>
+                  <span className="ep-keep-status px-2.5 py-1 rounded-full bg-amber-50 text-amber-800">Late: {counts.late}</span>
+                  <span className="ep-keep-status px-2.5 py-1 rounded-full bg-sky-50 text-sky-800">Leave: {counts.leave}</span>
                 </div>
               </div>
             )}

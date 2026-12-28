@@ -5,13 +5,13 @@ import {
   Building2,
   CheckCircle2,
   FileText,
-  GraduationCap,
   MessageSquareText,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { api, DEFAULT_MOBILE_SERVER_URL, getApiBaseUrl, isNativeApp, saveAuth, setCustomServerUrl } from '../lib/api';
 import { InstallAppButton } from '../components/InstallAppButton';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -87,31 +87,29 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F5] flex flex-col lg:flex-row">
-      {/* Left Brand Panel */}
-      <div className="lg:w-5/12 bg-slate-950 text-white p-8 lg:p-12 flex flex-col justify-between">
+    <div className="ep-shell min-h-screen flex flex-col lg:flex-row">
+      {/* Left Brand Panel (60% Deep Muted Sage Grey) */}
+      <div className="lg:w-5/12 bg-gradient-to-br from-[#58665A] via-[#4E5B50] to-[#414D43] text-[#FAF5EB] border-r border-[#F4EDE0]/20 p-8 lg:p-12 flex flex-col justify-between">
         <div>
-          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
+          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#72182E] border border-[#F4EDE0]/20 text-[#FAF5EB] text-xs font-semibold shadow-xs">
             <MessageSquareText className="w-4 h-4" />
             School WhatsApp Automation Suite
           </div>
 
-          <div className="mt-7 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg">
-              <GraduationCap className="w-6 h-6 text-white" />
-            </div>
+          <div className="mt-7 flex items-center gap-3.5">
+            <BrandLogo size="lg" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight">EduPulse AI</h1>
-              <p className="text-xs text-slate-400">White-Label School Communication Platform</p>
+              <h1 className="text-xl font-bold tracking-tight text-[#FAF5EB]">EduPulse AI</h1>
+              <p className="text-xs text-[#DCE5DA]">White-Label School Communication Platform</p>
             </div>
           </div>
 
-          <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-white">
+          <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-[#FAF5EB]">
             {needsSetup
               ? 'Launch your school automation workspace from scratch.'
               : 'Automate every admission inquiry & parent update on WhatsApp.'}
           </h2>
-          <p className="mt-3 text-slate-300 text-xs lg:text-sm leading-relaxed">
+          <p className="mt-3 text-[#E3EAE0] text-xs lg:text-sm leading-relaxed">
             One platform for Admission Inquiry Auto-Replies, Daily Homework, Exam Date & Syllabus Reminders, Worksheets, Diary/Notices, Subject-Wise Marks, and Fee Reminders.
           </p>
 
@@ -123,24 +121,24 @@ export const LoginPage: React.FC = () => {
               { title: 'Accounts', desc: 'Generates fee invoices, records payments & sends auto-reminders.' },
               { title: 'Parents (Zero Login)', desc: 'Everything reaches parents directly on WhatsApp + web links.' },
             ].map((role) => (
-              <div key={role.title} className="flex items-start gap-2.5 bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div key={role.title} className="flex items-start gap-2.5 bg-[#F4EDE0]/10 border border-[#F4EDE0]/20 rounded-xl p-3">
+                <CheckCircle2 className="w-4 h-4 text-[#FAF5EB] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-white">{role.title}: </span>
-                  <span className="text-slate-300">{role.desc}</span>
+                  <span className="font-semibold text-[#FAF5EB]">{role.title}: </span>
+                  <span className="text-[#E3EAE0]">{role.desc}</span>
                 </div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="mt-8 pt-5 border-t border-slate-800 flex flex-wrap gap-3 text-xs">
+        <div className="mt-8 pt-5 border-t border-[#F4EDE0]/20 flex flex-wrap gap-3 text-xs">
           {!needsSetup && (
             <Link
               to="/apply"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-500 transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F4EDE0] hover:bg-[#EAE0CE] border border-[#D9CFBE] text-[#1E2720] font-semibold transition"
             >
-              <FileText className="w-3.5 h-3.5 text-emerald-400" />
+              <FileText className="w-3.5 h-3.5 text-[#72182E]" />
               Public Parent Admission Form
             </Link>
           )}
@@ -151,10 +149,10 @@ export const LoginPage: React.FC = () => {
       {/* Right Card */}
       <div className="lg:w-7/12 flex items-center justify-center p-6 lg:p-12">
         {checking ? (
-          <div className="text-sm text-slate-500">Checking workspace status...</div>
+          <div className="text-sm font-medium text-[#FAF5EB]">Checking workspace status...</div>
         ) : needsSetup ? (
           <div className="w-full max-w-xl bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
               <Sparkles className="w-3.5 h-3.5" /> First-Time Fresh Setup
             </div>
             <h3 className="text-xl font-bold text-slate-900 mt-2">Create Your School & Admin Account</h3>

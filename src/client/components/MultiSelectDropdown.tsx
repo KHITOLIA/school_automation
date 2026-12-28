@@ -133,23 +133,23 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
         <div
           ref={panelRef}
           style={{ top: pos.top, left: pos.left, width: pos.width }}
-          className="fixed z-50 bg-white rounded-xl border border-slate-200 shadow-lg p-2 space-y-2 text-xs"
+          className="fixed z-50 bg-[#F4EDE0] rounded-xl border border-[#48554A]/25 shadow-lg p-2 space-y-2 text-xs text-[#1E2720]"
         >
           {options.length > 4 && (
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+              <Search className="w-3.5 h-3.5 text-[#556358] absolute left-2.5 top-2" />
               <input
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-7 pr-2.5 py-1.5 text-xs focus:outline-none focus:border-emerald-600"
+                className="w-full rounded-lg border border-[#C5BCA7] bg-[#FAF6EC] pl-7 pr-2.5 py-1.5 text-xs focus:outline-none focus:border-[#72182E]"
               />
             </div>
           )}
 
           {options.length > 1 && (
-            <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
+            <div className="flex items-center justify-between px-1 text-[11px] text-[#556358]">
               <span>{activeIds.length} selected</span>
               <div className="flex gap-2">
                 <button
@@ -158,14 +158,14 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
                     const allIds = options.map((o) => o.id);
                     onSave ? setDraftIds(allIds) : onChange?.(allIds);
                   }}
-                  className="font-semibold text-emerald-700 hover:underline cursor-pointer"
+                  className="font-semibold text-[#72182E] hover:underline cursor-pointer"
                 >
                   All
                 </button>
                 <button
                   type="button"
                   onClick={() => (onSave ? setDraftIds([]) : onChange?.([]))}
-                  className="font-semibold text-slate-500 hover:underline cursor-pointer"
+                  className="font-semibold text-[#556358] hover:underline cursor-pointer"
                 >
                   Clear
                 </button>
@@ -173,9 +173,9 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
             </div>
           )}
 
-          <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-48 overflow-y-auto divide-y divide-[#48554A]/15">
             {filtered.length === 0 ? (
-              <div className="py-4 text-center text-[11px] text-slate-400">{emptyText}</div>
+              <div className="py-4 text-center text-[11px] text-[#556358]">{emptyText}</div>
             ) : (
               filtered.map((opt) => {
                 const checked = activeIds.includes(opt.id);
@@ -185,16 +185,16 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
                     type="button"
                     onClick={() => toggleOption(opt.id)}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg transition cursor-pointer ${
-                      checked ? 'bg-emerald-50 text-emerald-950 font-semibold' : 'text-slate-700 hover:bg-slate-50'
+                      checked ? 'bg-[#72182E]/10 text-[#72182E] font-semibold' : 'text-[#1E2720] hover:bg-[#FAF6EC]'
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="truncate">{opt.label}</div>
-                      {opt.sublabel && <div className="text-[10px] text-slate-400 truncate">{opt.sublabel}</div>}
+                      {opt.sublabel && <div className="text-[10px] text-[#556358] truncate">{opt.sublabel}</div>}
                     </div>
                     <span
                       className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
-                        checked ? 'bg-emerald-700 border-emerald-700 text-white' : 'border-slate-300 bg-white'
+                        checked ? 'bg-[#72182E] border-[#72182E] text-[#FAF5EB]' : 'border-[#48554A]/35 bg-[#FAF6EC]'
                       }`}
                     >
                       {checked && <Check className="w-3 h-3" />}
@@ -205,13 +205,13 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
             )}
           </div>
 
-          <div className="pt-1.5 border-t border-slate-100 flex items-center justify-end gap-1.5">
+          <div className="pt-1.5 border-t border-[#48554A]/15 flex items-center justify-end gap-1.5">
             {onSave ? (
               <>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#48554A]/25 text-[#556358] text-[11px] font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -219,7 +219,7 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
                   type="button"
                   disabled={saving}
                   onClick={handleSaveClick}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  className="px-3 py-1.5 rounded-lg bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : 'Save'}
                 </button>
@@ -228,7 +228,7 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-[#72182E] text-[#FAF5EB] text-[11px] font-semibold cursor-pointer"
               >
                 Done
               </button>
@@ -247,14 +247,14 @@ export const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
         onClick={() => setOpen((v) => !v)}
         className={
           compact
-            ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-semibold cursor-pointer whitespace-nowrap'
-            : 'w-full flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white hover:border-slate-400 px-3 py-2 text-xs text-left cursor-pointer'
+            ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#72182E]/30 bg-[#72182E]/10 hover:bg-[#72182E]/18 text-[#72182E] text-[11px] font-semibold cursor-pointer whitespace-nowrap'
+            : 'w-full flex items-center justify-between gap-2 rounded-lg border border-[#C5BCA7] bg-[#FCF9F2] hover:border-[#72182E] px-3 py-2 text-xs text-left cursor-pointer'
         }
       >
-        <span className={`truncate ${selectedLabels.length === 0 && !triggerLabel ? 'text-slate-400' : 'text-slate-800 font-medium'}`}>
+        <span className={`truncate ${selectedLabels.length === 0 && !triggerLabel ? 'text-[#556358]' : 'text-[#1E2720] font-medium'}`}>
           {buttonText}
         </span>
-        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-[#556358] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {panel}
     </>
