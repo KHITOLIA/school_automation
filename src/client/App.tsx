@@ -19,6 +19,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { PublicAdmissionForm } from './pages/PublicAdmissionForm';
 import { PublicReportCard } from './pages/PublicReportCard';
 import { PublicReceiptPage } from './pages/PublicReceiptPage';
+import { PublicGatePassPage } from './pages/PublicGatePassPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   if (!getToken()) {
@@ -44,6 +45,7 @@ export const App: React.FC = () => {
         <Route path="/apply/:token" element={<PublicAdmissionForm />} />
         <Route path="/report-card/:token" element={<PublicReportCard />} />
         <Route path="/receipt/:token" element={<PublicReceiptPage />} />
+        <Route path="/pass/:code" element={<PublicGatePassPage />} />
 
         <Route
           path="/"

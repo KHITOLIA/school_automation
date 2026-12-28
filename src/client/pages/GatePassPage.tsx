@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, ShieldCheck, Ticket } from 'lucide-react';
-import { api, formatDateTime, formatDispatchResult, getStoredUser } from '../lib/api';
+import { CheckCircle2, ExternalLink, ShieldCheck, Ticket } from 'lucide-react';
+import { api, apiUrl, formatDateTime, formatDispatchResult, getStoredUser, isNativeApp } from '../lib/api';
 
 const RELATIONS = ['Father', 'Mother', 'Guardian', 'Grandparent', 'Uncle / Aunt', 'Sibling (Adult)'];
 
@@ -163,9 +163,11 @@ export const GatePassPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Pickup Person Mobile (Optional)</label>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              Guardian / Pickup Person Mobile (Gets Digital Pass on WhatsApp)
+            </label>
             <input
-              placeholder="e.g. +919876543210"
+              placeholder="e.g. +919876543210 (Pass sent here too if different from Parent)"
               value={form.pickupPhone}
               onChange={(e) => setForm({ ...form, pickupPhone: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -189,7 +191,7 @@ export const GatePassPage: React.FC = () => {
               checked={form.notifyParent}
               onChange={(e) => setForm({ ...form, notifyParent: e.target.checked })}
             />
-            Send immediate safety alert to parent&apos;s WhatsApp number
+            Send Digital Gate Pass to Parent&apos;s + Guardian&apos;s WhatsApp (so escort can show at exit gate)
           </label>
 
           <button
@@ -244,13 +246,23 @@ export const GatePassPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {gp.parent_notified ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold text-[11px]">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Alert Sent
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">Logged</span>
-                      )}
+                      <div className="inline-flex items-center gap-2">
+                        <a
+                          href={isNativeApp() ? apiUrl(`/pass/${gp.pass_code}`) : `/pass/${gp.pass_code}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
+                        >
+                          <ExternalLink className="w-3 h-3" /> View Pass
+                        </a>
+                        {gp.parent_notified ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold text-[11px]">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Alert Sent
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Logged</span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
