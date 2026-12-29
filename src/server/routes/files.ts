@@ -1,41 +1,71 @@
 import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { db } from '../db/client.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.doc', '.docx']);
+const ALLOWED_MIMES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
-});
-
-router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
-  try {
-    if (!req.file) {
-      res.status(400).json({ error: 'No file uploaded' });
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = (file.mimetype || '').toLowerCase();
+    if (!ALLOWED_EXTENSIONS.has(ext) || !ALLOWED_MIMES.has(mime)) {
+      cb(new Error('Unsupported file type. Only PDF, PNG, JPG, WEBP, DOC, and DOCX are allowed.'));
       return;
     }
-    const id = `file_${crypto.randomBytes(8).toString('hex')}`;
-    const category = String(req.body.category || 'general');
-    await db.query(
-      `INSERT INTO uploaded_files (id, original_name, mime_type, size_bytes, category, content)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, req.file.originalname, req.file.mimetype, req.file.size, category, req.file.buffer]
-    );
+    cb(null, true);
+  },
+});
 
-    const safeName = encodeURIComponent(req.file.originalname);
-    res.status(201).json({
-      id,
-      name: req.file.originalname,
-      mimeType: req.file.mimetype,
-      sizeBytes: req.file.size,
-      url: `/api/files/${id}/${safeName}`,
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'File upload failed' });
-  }
+router.post('/upload', requireAuth, requireRole('teacher', 'admission', 'accounts'), (req, res) => {
+  upload.single('file')(req, res, async (uploadErr: any) => {
+    try {
+      if (uploadErr) {
+        res.status(400).json({ error: uploadErr.message || 'Invalid file upload' });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: 'No file uploaded' });
+        return;
+      }
+
+      const id = `file_${crypto.randomBytes(10).toString('hex')}`;
+      const category = String(req.body.category || 'general').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'general';
+      const safeOriginalName = path.basename(req.file.originalname || 'attachment').replace(/[\r\n"\\]/g, '_');
+
+      await db.query(
+        `INSERT INTO uploaded_files (id, original_name, mime_type, size_bytes, category, content)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, safeOriginalName, req.file.mimetype, req.file.size, category, req.file.buffer]
+      );
+
+      const encodedName = encodeURIComponent(safeOriginalName);
+      res.status(201).json({
+        id,
+        name: safeOriginalName,
+        mimeType: req.file.mimetype,
+        sizeBytes: req.file.size,
+        url: `/api/files/${id}/${encodedName}`,
+      });
+    } catch {
+      res.status(500).json({ error: 'File upload failed' });
+    }
+  });
 });
 
 router.get('/:id/:filename?', async (req, res) => {
@@ -52,13 +82,20 @@ router.get('/:id/:filename?', async (req, res) => {
       return;
     }
 
+    const mime = (file.mime_type || 'application/octet-stream').toLowerCase();
+    const isSafeInline = mime === 'application/pdf' || mime.startsWith('image/png') || mime.startsWith('image/jpeg') || mime === 'image/webp';
+    const disposition = isSafeInline ? 'inline' : 'attachment';
+    const safeName = file.original_name.replace(/[\r\n"\\]/g, '');
+
     const buf = Buffer.isBuffer(file.content) ? file.content : Buffer.from(file.content);
-    res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `inline; filename="${file.original_name.replace(/"/g, '')}"`);
+    res.setHeader('Content-Type', isSafeInline ? mime : 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(buf);
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to read file' });
+  } catch {
+    res.status(500).json({ error: 'Failed to read file' });
   }
 });
 

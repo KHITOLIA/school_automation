@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { config } from '../config.js';
+import { getJwtSecret } from '../config.js';
 import { db } from '../db/client.js';
 
 export interface AuthUser {
@@ -21,26 +21,22 @@ declare global {
 export function signToken(user: AuthUser): string {
   return jwt.sign(
     { id: user.id, name: user.name, email: user.email, role: user.role },
-    config.jwtSecret,
-    { expiresIn: '7d' }
+    getJwtSecret(),
+    { algorithm: 'HS256', expiresIn: '7d' }
   );
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ')
-      ? authHeader.slice(7).trim()
-      : typeof req.query.token === 'string'
-        ? req.query.token
-        : '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
     if (!token) {
       res.status(401).json({ error: 'Authentication required' });
       return;
     }
 
-    const decoded = jwt.verify(token, config.jwtSecret) as AuthUser;
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] }) as AuthUser;
     const dbUser = await db.queryOne<{ id: number; name: string; email: string; role: AuthUser['role']; is_active: boolean }>(
       'SELECT id, name, email, role, is_active FROM users WHERE id = $1',
       [decoded.id]
@@ -96,6 +92,7 @@ export async function canAccessClass(req: Request, classId: number | null | unde
 export async function canAccessStudent(req: Request, studentId: number): Promise<boolean> {
   if (!req.user) return false;
   if (req.user.role !== 'teacher') return true;
+  if (!Number.isInteger(studentId) || studentId <= 0) return false;
   const student = await db.queryOne<{ class_id: number }>('SELECT class_id FROM students WHERE id = $1', [studentId]);
   if (!student) return false;
   return canAccessClass(req, student.class_id);

@@ -111,9 +111,9 @@ export const SettingsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">White-Label School Knowledge Base & WhatsApp API Setup</h1>
+          <h1 className="text-xl font-bold text-slate-900">School &amp; API Setup</h1>
           <p className="text-xs text-slate-500">
-            Customize school fees, bus routes, facilities, and connect your live Meta WhatsApp Cloud API or Twilio credentials.
+            School profile, WhatsApp API &amp; staff accounts.
           </p>
         </div>
 
@@ -648,19 +648,12 @@ export const SettingsPage: React.FC = () => {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white font-mono"
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
-                    In Twilio Console → <strong>Content Template Builder</strong>, create one Utility WhatsApp template with body{' '}
-                    <code className="bg-slate-200/70 px-1 rounded">{'{{1}}'}</code>, get WhatsApp approval, and paste its{' '}
-                    <code className="bg-slate-200/70 px-1 rounded">HX...</code> SID here.
+                    Paste approved Utility template <code className="bg-slate-200/70 px-1 rounded">HX...</code> SID for 24h+ templates.
                   </p>
                 </div>
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed space-y-1">
-                  <div>
-                    <strong>Production (Your Own / School Number — Zero Parent Action):</strong> Any number entered above must first be registered &amp; approved under{' '}
-                    <strong>Twilio Console → Messaging → Senders → WhatsApp Senders</strong> (linked to Meta Business). Once approved, parents do NOT need to send any join code.
-                  </div>
-                  <div>
-                    <strong>Sandbox Testing Only (+14155238886):</strong> Every test parent phone must send your Sandbox <strong>join &lt;keyword&gt;</strong> message to <strong>+1 415 523 8886</strong> first (otherwise Twilio returns Error 63015).
-                  </div>
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
+                  <div><strong>Production:</strong> Verify your sender under Twilio WhatsApp Senders.</div>
+                  <div><strong>Sandbox (+14155238886):</strong> Test phones must send <strong>join &lt;code&gt;</strong> first.</div>
                 </div>
               </div>
             )}
@@ -727,7 +720,7 @@ export const SettingsPage: React.FC = () => {
                 Send Test WhatsApp Message
               </div>
               <p className="text-xs text-slate-500">
-                Save your credentials first, then test delivery to your WhatsApp number ({settings.whatsapp_provider || 'simulator'} mode).
+                Test live delivery ({settings.whatsapp_provider || 'simulator'} mode).
               </p>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">Recipient Test WhatsApp Number *</label>
@@ -778,36 +771,29 @@ export const SettingsPage: React.FC = () => {
               )}
             </div>
 
-            <div className="bg-slate-950 text-slate-100 rounded-2xl p-5 space-y-4">
-              <h3 className="text-sm font-bold text-white">Your Live WhatsApp Webhook Endpoint</h3>
-              <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl p-2.5">
-                <code className="text-[11px] text-emerald-300 break-all flex-1">{webhookUrl}</code>
+            <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] rounded-2xl border border-[#F4EDE0]/20 p-5 space-y-3">
+              <h3 className="text-sm font-bold">Live WhatsApp Webhook URL</h3>
+              <div className="flex items-center gap-2 bg-[#232B24]/45 border border-[#F4EDE0]/20 rounded-xl p-2.5">
+                <code className="text-[11px] text-[#FAF5EB] break-all flex-1">{webhookUrl}</code>
                 <button
                   type="button"
                   onClick={copyWebhook}
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer shrink-0"
+                  className="p-1.5 rounded-lg bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] cursor-pointer shrink-0"
                 >
-                  {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                  {copied ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
               {settings.whatsapp_provider === 'meta' ? (
-                <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                  <div className="font-bold text-emerald-300">Meta Cloud API Setup:</div>
-                  <p>1. Open Meta for Developers → Create App → Add <strong>WhatsApp</strong> product.</p>
-                  <p>2. In <strong>API Setup</strong>, copy <strong>Phone Number ID</strong> + <strong>Access Token</strong>.</p>
-                  <p>3. Under <strong>Configuration → Webhook</strong>, paste the Webhook URL above and Verify Token: <code className="text-amber-300">{settings.whatsapp_verify_token}</code>, then subscribe to <strong>messages</strong>.</p>
-                  <p>4. Save and click <strong>Test Now</strong> above!</p>
+                <div className="text-xs text-[#E3EAE0] space-y-1.5">
+                  <div className="font-bold text-[#FAF5EB]">Meta Setup:</div>
+                  <p>1. Copy Phone Number ID &amp; Access Token from Meta Developer App.</p>
+                  <p>2. Paste Webhook URL + Verify Token (<code className="text-[#FAF5EB]">{settings.whatsapp_verify_token}</code>) &amp; subscribe to <strong>messages</strong>.</p>
                 </div>
               ) : (
-                <div className="text-xs text-slate-300 space-y-2.5 leading-relaxed">
-                  <div className="font-bold text-emerald-300">Twilio Paid Production Setup (Zero Parent Join Needed):</div>
-                  <p>1. Upgrade your Twilio account and open <strong>Messaging → Senders → WhatsApp Senders</strong>.</p>
-                  <p>2. Click <strong>New WhatsApp Sender</strong> to connect your own/school phone number (or a Twilio number) with Meta Business verification.</p>
-                  <p>3. Create one WhatsApp Utility template in <strong>Content Template Builder</strong> with body <code className="text-amber-300">{'{{1}}'}</code>, submit for approval, and paste its <code className="text-amber-300">HX...</code> SID into <strong>Twilio Content Template SID</strong>.</p>
-                  <p>4. Paste the Webhook URL above under your WhatsApp Sender&apos;s <strong>Incoming Message URL (POST)</strong>, enter Account SID + Auth Token + Sender Number, Save, and click <strong>Test Now</strong>!</p>
-                  <div className="pt-1 border-t border-slate-800 text-[11px] text-slate-400">
-                    <strong className="text-slate-200">Sandbox Quick Test:</strong> For temporary free testing, use <strong>+14155238886</strong> and send <strong>join &lt;code&gt;</strong> from each test phone to +1 415 523 8886.
-                  </div>
+                <div className="text-xs text-[#E3EAE0] space-y-1.5">
+                  <div className="font-bold text-[#FAF5EB]">Twilio Setup:</div>
+                  <p>1. Paste Webhook URL into Sandbox / WhatsApp Sender <strong>Incoming URL (POST)</strong>.</p>
+                  <p>2. Enter Account SID, Auth Token &amp; Sender Number, Save, then click Test Now.</p>
                 </div>
               )}
             </div>

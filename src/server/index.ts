@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import compression from 'compression';
 import path from 'node:path';
@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import { config } from './config.js';
 import { getDbDriverMode, initDatabase } from './db/client.js';
 import { runMigrations } from './db/schema.js';
+import { ensureDefaultClasses, ensureJwtSecret } from './db/defaultClasses.js';
+import { createRateLimiter, isAllowedOrigin, securityHeaders } from './middleware/security.js';
 import { captureBaseUrlFromRequest } from './services/whatsapp.js';
 import { startAutomationScheduler } from './services/scheduler.js';
 
@@ -26,13 +28,27 @@ import gatePassRoutes from './routes/gatePass.js';
 async function bootstrap() {
   await initDatabase();
   await runMigrations();
+  await ensureJwtSecret();
+  await ensureDefaultClasses();
 
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use(cors());
+  app.use(securityHeaders);
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (isAllowedOrigin(origin, config.appBaseUrl)) {
+          callback(null, true);
+        } else {
+          callback(new Error('Origin not permitted by CORS'));
+        }
+      },
+    })
+  );
   app.use(compression());
-  app.use(express.json({ limit: '5mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
   app.use((req, _res, next) => {
     captureBaseUrlFromRequest(req);
@@ -46,6 +62,37 @@ async function bootstrap() {
       db: getDbDriverMode(),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Security rate limiters
+  const authLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    keyPrefix: 'auth',
+    message: 'Too many authentication attempts. Please wait 15 minutes and try again.',
+  });
+  const publicLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 45,
+    keyPrefix: 'public',
+    message: 'Too many requests from this IP. Please try again in a minute.',
+  });
+  const apiLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 300,
+    keyPrefix: 'api',
+  });
+
+  app.use('/api/auth/login', authLimiter);
+  app.use('/api/auth/setup', authLimiter);
+  app.use('/api/auth/change-password', authLimiter);
+  app.use('/api/public', publicLimiter);
+  app.use('/api', (req, res, next) => {
+    if (req.path.startsWith('/webhooks/')) {
+      next();
+      return;
+    }
+    apiLimiter(req, res, next);
   });
 
   app.use('/api/auth', authRoutes);
@@ -82,6 +129,17 @@ async function bootstrap() {
       res.sendFile(path.join(clientDist, 'index.html'));
     });
   }
+
+  // Global error handler — never expose stack traces or SQL internals to clients
+  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('[HTTP Error]', err?.message || err);
+    if (res.headersSent) return;
+    if (err?.message === 'Origin not permitted by CORS') {
+      res.status(403).json({ error: 'Cross-origin request blocked.' });
+      return;
+    }
+    res.status(err?.status || 500).json({ error: 'Request failed safely.' });
+  });
 
   startAutomationScheduler();
 

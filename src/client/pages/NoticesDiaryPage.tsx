@@ -101,9 +101,9 @@ export const NoticesDiaryPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">School Daily Diary, Notices, Holidays & PTM</h1>
+        <h1 className="text-xl font-bold text-slate-900">Diary, Notices &amp; PTM</h1>
         <p className="text-xs text-slate-500">
-          Broadcast immediately or schedule future announcements to reach every parent on WhatsApp without missed circulars.
+          Send circulars, holidays &amp; PTM schedules via WhatsApp.
         </p>
       </div>
 

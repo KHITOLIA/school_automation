@@ -105,21 +105,19 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-[#FAF5EB]">
-            {needsSetup
-              ? 'Launch your school automation workspace from scratch.'
-              : 'Automate every admission inquiry & parent update on WhatsApp.'}
+            {needsSetup ? 'Set up your school workspace.' : 'Automated school WhatsApp platform.'}
           </h2>
-          <p className="mt-3 text-[#E3EAE0] text-xs lg:text-sm leading-relaxed">
-            One platform for Admission Inquiry Auto-Replies, Daily Homework, Exam Date & Syllabus Reminders, Worksheets, Diary/Notices, Subject-Wise Marks, and Fee Reminders.
+          <p className="mt-2.5 text-[#E3EAE0] text-xs lg:text-sm leading-relaxed">
+            Admissions, attendance, homework, exams, marks &amp; fees on WhatsApp.
           </p>
 
-          <div className="mt-7 space-y-2.5 text-xs">
+          <div className="mt-6 space-y-2 text-xs">
             {[
-              { title: 'Admin / Principal', desc: 'Sets up school fees, bus routes, WhatsApp API & staff logins.' },
-              { title: 'Admission Desk', desc: 'Handles WhatsApp parent leads, admission forms & student onboarding.' },
-              { title: 'Teachers', desc: 'Publishes daily homework, worksheets, diary, notices & student marks.' },
-              { title: 'Accounts', desc: 'Generates fee invoices, records payments & sends auto-reminders.' },
-              { title: 'Parents (Zero Login)', desc: 'Everything reaches parents directly on WhatsApp + web links.' },
+              { title: 'Admin', desc: 'School setup, WhatsApp API & staff roles.' },
+              { title: 'Admission Desk', desc: 'Inquiries, leads & online admission forms.' },
+              { title: 'Teachers', desc: 'Class students, roll-no progress, homework & marks.' },
+              { title: 'Accounts', desc: 'Fee invoices, due alerts & digital receipts.' },
+              { title: 'Parents', desc: 'Direct WhatsApp updates — zero login needed.' },
             ].map((role) => (
               <div key={role.title} className="flex items-start gap-2.5 bg-[#F4EDE0]/10 border border-[#F4EDE0]/20 rounded-xl p-3">
                 <CheckCircle2 className="w-4 h-4 text-[#FAF5EB] shrink-0 mt-0.5" />
@@ -155,9 +153,9 @@ export const LoginPage: React.FC = () => {
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
               <Sparkles className="w-3.5 h-3.5" /> First-Time Fresh Setup
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mt-2">Create Your School & Admin Account</h3>
+            <h3 className="text-xl font-bold text-slate-900 mt-2">Create School &amp; Admin Account</h3>
             <p className="text-xs text-slate-500 mt-1">
-              Database is completely clean with zero dummy records. Enter your Admin login and School details to begin.
+              Classes LKG–12 included by default.
             </p>
 
             {error && (
@@ -296,10 +294,8 @@ export const LoginPage: React.FC = () => {
           </div>
         ) : (
           <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <h3 className="text-xl font-bold text-slate-900">Staff & Admin Sign In</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Sign in with your Admin, Teacher, Admission Desk, or Accounts credentials.
-            </p>
+            <h3 className="text-xl font-bold text-slate-900">Staff Sign In</h3>
+            <p className="text-xs text-slate-500 mt-1">Sign in with your school credentials.</p>
 
             {error && (
               <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">

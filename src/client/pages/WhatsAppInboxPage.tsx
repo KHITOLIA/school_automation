@@ -104,9 +104,9 @@ export const WhatsAppInboxPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">WhatsApp Inbox & Live Admission Bot Simulator</h1>
+          <h1 className="text-xl font-bold text-slate-900">WhatsApp Bot &amp; Inbox</h1>
           <p className="text-xs text-slate-500">
-            Test parent admission inquiries on the right phone mockup or reply directly to any parent conversation.
+            Test admission bot &amp; reply to parents.
           </p>
         </div>
         <div className="flex items-center gap-2">

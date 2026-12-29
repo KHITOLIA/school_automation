@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { ensureDefaultClasses } from '../db/defaultClasses.js';
 import { canAccessClass, canAccessStudent, isTeacherScoped, requireAuth, requireRole } from '../middleware/auth.js';
 import { normalizePhone } from '../services/whatsapp.js';
 
 const router = Router();
 
 router.get('/classes', requireAuth, async (req, res) => {
+  await ensureDefaultClasses();
   const teacherOnly = isTeacherScoped(req);
   const result = teacherOnly
     ? await db.query(
@@ -86,6 +88,7 @@ router.post('/classes', requireAuth, requireRole('admission'), async (req, res) 
 
 router.get('/students', requireAuth, async (req, res) => {
   const classId = req.query.classId ? Number(req.query.classId) : null;
+  const rollNo = typeof req.query.rollNo === 'string' ? req.query.rollNo.trim() : '';
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
 
   const conditions: string[] = [];
@@ -99,23 +102,166 @@ router.get('/students', requireAuth, async (req, res) => {
     params.push(classId);
     conditions.push(`s.class_id = $${params.length}`);
   }
+  if (rollNo) {
+    params.push(`%${rollNo}%`);
+    conditions.push(`COALESCE(s.roll_no, '') ILIKE $${params.length}`);
+  }
   if (search) {
     params.push(`%${search}%`);
     conditions.push(
-      `(s.full_name ILIKE $${params.length} OR s.parent_name ILIKE $${params.length} OR s.parent_whatsapp ILIKE $${params.length} OR s.admission_no ILIKE $${params.length})`
+      `(s.full_name ILIKE $${params.length} OR s.parent_name ILIKE $${params.length} OR s.parent_whatsapp ILIKE $${params.length} OR s.admission_no ILIKE $${params.length} OR COALESCE(s.roll_no, '') ILIKE $${params.length})`
     );
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const result = await db.query(
-    `SELECT s.*, c.name AS class_name, c.section AS class_section
+    `SELECT s.*, c.name AS class_name, c.section AS class_section,
+            att.total_days::int AS total_days,
+            att.attendance_pct,
+            res_latest.percentage AS latest_pct,
+            res_latest.overall_grade AS latest_grade,
+            res_latest.exam_cycle AS latest_exam_cycle,
+            COALESCE(res_cnt.exams_count, 0)::int AS exams_count
      FROM students s
      JOIN classes c ON c.id = s.class_id
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*) AS total_days,
+              CASE WHEN COUNT(*) > 0
+                THEN ROUND((COUNT(*) FILTER (WHERE status IN ('present', 'late', 'leave'))::numeric / COUNT(*)) * 100, 1)
+                ELSE NULL
+              END AS attendance_pct
+       FROM attendance_records ar
+       WHERE ar.student_id = s.id
+     ) att ON TRUE
+     LEFT JOIN LATERAL (
+       SELECT percentage, overall_grade, exam_cycle
+       FROM exam_results r
+       WHERE r.student_id = s.id
+       ORDER BY r.created_at DESC, r.id DESC
+       LIMIT 1
+     ) res_latest ON TRUE
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*) AS exams_count FROM exam_results r WHERE r.student_id = s.id
+     ) res_cnt ON TRUE
      ${where}
-     ORDER BY c.display_order ASC, s.roll_no ASC, s.full_name ASC`,
+     ORDER BY c.display_order ASC,
+              CASE WHEN s.roll_no ~ '^[0-9]+$' THEN s.roll_no::int ELSE 999999 END ASC,
+              s.roll_no ASC,
+              s.full_name ASC`,
     params
   );
   res.json({ students: result.rows });
+});
+
+router.get('/students/:id/progress', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Valid student ID is required' });
+    return;
+  }
+  const student = await db.queryOne<any>(
+    `SELECT s.*, c.name AS class_name, c.section AS class_section, c.class_teacher_name
+     FROM students s
+     JOIN classes c ON c.id = s.class_id
+     WHERE s.id = $1`,
+    [id]
+  );
+  if (!student) {
+    res.status(404).json({ error: 'Student not found' });
+    return;
+  }
+  if (!(await canAccessStudent(req, id))) {
+    res.status(403).json({ error: 'You only have access to students in your assigned classes.' });
+    return;
+  }
+
+  const canSeeFees = req.user!.role === 'admin' || req.user!.role === 'accounts';
+  const [attSummary, attRecent, results, leaves, gatePasses, hwCount, fees] = await Promise.all([
+    db.queryOne<{
+      total_days: string;
+      present_days: string;
+      absent_days: string;
+      late_days: string;
+      leave_days: string;
+    }>(
+      `SELECT COUNT(*)::text AS total_days,
+              COUNT(*) FILTER (WHERE status = 'present')::text AS present_days,
+              COUNT(*) FILTER (WHERE status = 'absent')::text AS absent_days,
+              COUNT(*) FILTER (WHERE status = 'late')::text AS late_days,
+              COUNT(*) FILTER (WHERE status = 'leave')::text AS leave_days
+       FROM attendance_records WHERE student_id = $1`,
+      [id]
+    ),
+    db.query(
+      `SELECT attendance_date, status, remarks, locked_leave, marked_by
+       FROM attendance_records
+       WHERE student_id = $1
+       ORDER BY attendance_date DESC
+       LIMIT 12`,
+      [id]
+    ),
+    db.query(
+      `SELECT id, result_token, exam_cycle, subjects_json, total_obtained, total_max,
+              percentage, overall_grade, rank_in_class, attendance_pct, teacher_remarks, created_at
+       FROM exam_results
+       WHERE student_id = $1
+       ORDER BY created_at DESC, id DESC`,
+      [id]
+    ),
+    db.query(
+      `SELECT id, from_date, to_date, reason, status, source, created_at
+       FROM leave_requests
+       WHERE student_id = $1
+       ORDER BY created_at DESC
+       LIMIT 8`,
+      [id]
+    ),
+    db.query(
+      `SELECT id, pass_code, pickup_by_name, relation, reason, pickup_time, created_at
+       FROM gate_passes
+       WHERE student_id = $1
+       ORDER BY created_at DESC
+       LIMIT 8`,
+      [id]
+    ),
+    db.queryOne<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM homework WHERE class_id = $1`,
+      [student.class_id]
+    ),
+    canSeeFees
+      ? db.query(
+          `SELECT id, invoice_no, receipt_token, fee_title, amount_due, amount_paid, due_date, status, paid_at
+           FROM fee_invoices
+           WHERE student_id = $1
+           ORDER BY due_date DESC`,
+          [id]
+        )
+      : Promise.resolve({ rows: [] }),
+  ]);
+
+  const totalDays = Number(attSummary?.total_days || 0);
+  const attendedDays =
+    Number(attSummary?.present_days || 0) +
+    Number(attSummary?.late_days || 0) +
+    Number(attSummary?.leave_days || 0);
+
+  res.json({
+    student,
+    attendance: {
+      totalDays,
+      presentDays: Number(attSummary?.present_days || 0),
+      absentDays: Number(attSummary?.absent_days || 0),
+      lateDays: Number(attSummary?.late_days || 0),
+      leaveDays: Number(attSummary?.leave_days || 0),
+      attendancePct: totalDays > 0 ? Number(((attendedDays / totalDays) * 100).toFixed(1)) : null,
+      recent: attRecent.rows,
+    },
+    results: results.rows,
+    leaves: leaves.rows,
+    gatePasses: gatePasses.rows,
+    homeworkCount: Number(hwCount?.total || 0),
+    fees: fees.rows,
+  });
 });
 
 const studentSchema = z.object({
@@ -183,14 +329,25 @@ router.post('/students', requireAuth, requireRole('teacher', 'admission'), async
   }
 });
 
+const updateStudentSchema = studentSchema.partial();
+
 router.put('/students/:id', requireAuth, requireRole('teacher', 'admission'), async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: 'Invalid student ID.' });
+      return;
+    }
     if (!(await canAccessStudent(req, id))) {
       res.status(403).json({ error: 'You can only edit students in your assigned classes.' });
       return;
     }
-    const d = req.body;
+    const parsed = updateStudentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid student update payload' });
+      return;
+    }
+    const d = parsed.data;
     if (d.classId !== undefined && d.classId !== null && !(await canAccessClass(req, Number(d.classId)))) {
       res.status(403).json({ error: 'You cannot move a student into an unassigned class.' });
       return;
@@ -225,7 +382,7 @@ router.put('/students/:id', requireAuth, requireRole('teacher', 'admission'), as
     );
     res.json({ student: updated });
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to update student' });
+    res.status(500).json({ error: 'Failed to update student' });
   }
 });
 
@@ -261,6 +418,10 @@ router.post('/students/import-csv', requireAuth, requireRole('teacher', 'admissi
     const lines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (lines.length < 2) {
       res.status(400).json({ error: 'CSV must include header row and at least one student row' });
+      return;
+    }
+    if (lines.length > 501) {
+      res.status(400).json({ error: 'Maximum 500 students per CSV import.' });
       return;
     }
 

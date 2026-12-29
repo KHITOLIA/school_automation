@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { ensureDefaultClasses } from '../db/defaultClasses.js';
 import { requireAuth, requireRole, signToken, type AuthUser } from '../middleware/auth.js';
 
 const router = Router();
@@ -41,7 +42,7 @@ router.post('/setup', async (req, res) => {
     }
 
     const d = parsed.data;
-    const hash = await bcrypt.hash(d.adminPassword, 10);
+    const hash = await bcrypt.hash(d.adminPassword, 11);
 
     const admin = await db.queryOne<{ id: number; name: string; email: string; role: AuthUser['role'] }>(
       `INSERT INTO users (name, email, password_hash, role, phone, subjects)
@@ -94,6 +95,8 @@ router.post('/setup', async (req, res) => {
         d.upiId?.trim() || null,
       ]
     );
+
+    await ensureDefaultClasses();
 
     const authUser: AuthUser = {
       id: admin!.id,
@@ -225,7 +228,7 @@ router.post('/users', requireAuth, requireRole('admin'), async (req, res) => {
       return;
     }
 
-    const hash = await bcrypt.hash(parsed.data.password, 10);
+    const hash = await bcrypt.hash(parsed.data.password, 11);
     const created = await db.queryOne<{ id: number; role: AuthUser['role'] } & Record<string, any>>(
       `INSERT INTO users (name, email, password_hash, role, phone, subjects)
        VALUES ($1, LOWER($2), $3, $4, $5, $6)
@@ -317,7 +320,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
       return;
     }
 
-    const nextHash = await bcrypt.hash(parsed.data.newPassword, 10);
+    const nextHash = await bcrypt.hash(parsed.data.newPassword, 11);
     await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [nextHash, req.user!.id]);
     res.json({ ok: true });
   } catch (err: any) {

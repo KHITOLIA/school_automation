@@ -1,9 +1,35 @@
 import { Router } from 'express';
 import { db } from '../db/client.js';
+import { ensureDefaultClasses } from '../db/defaultClasses.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
+const MASK_PREFIX = '••••••';
+
+function maskSecret(val: string | null | undefined): string {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (s.length <= 4) return MASK_PREFIX;
+  return `${MASK_PREFIX}${s.slice(-4)}`;
+}
+
+function sanitizeSettingsResponse(row: any) {
+  if (!row) return row;
+  return {
+    ...row,
+    whatsapp_access_token: maskSecret(row.whatsapp_access_token),
+    twilio_auth_token: maskSecret(row.twilio_auth_token),
+    gemini_api_key: maskSecret(row.gemini_api_key),
+  };
+}
+
+function resolveSecretUpdate(submitted: unknown): string | null {
+  if (typeof submitted !== 'string') return null;
+  const trimmed = submitted.trim();
+  if (trimmed.startsWith(MASK_PREFIX)) return null;
+  return trimmed;
+}
 
 router.get('/public/school', async (_req, res) => {
   const row = await db.queryOne(
@@ -15,11 +41,11 @@ router.get('/public/school', async (_req, res) => {
   res.json({ school: row });
 });
 
-router.get('/settings', requireAuth, async (_req, res) => {
+router.get('/settings', requireAuth, requireRole('admin'), async (_req, res) => {
   const row = await db.queryOne('SELECT * FROM school_settings WHERE id = 1');
   const baseUrl = getPublicBaseUrl();
   res.json({
-    settings: row,
+    settings: sanitizeSettingsResponse(row),
     webhookUrl: `${baseUrl}/api/webhooks/whatsapp`,
     publicAdmissionUrl: `${baseUrl}/apply`,
   });
@@ -86,11 +112,11 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         typeof s.whatsapp_verify_token === 'string' ? s.whatsapp_verify_token.trim() : null,
         typeof s.whatsapp_phone_number_id === 'string' ? s.whatsapp_phone_number_id.trim() : null,
         typeof s.whatsapp_business_account_id === 'string' ? s.whatsapp_business_account_id.trim() : null,
-        typeof s.whatsapp_access_token === 'string' ? s.whatsapp_access_token.trim() : null,
+        resolveSecretUpdate(s.whatsapp_access_token),
         typeof s.twilio_account_sid === 'string' ? s.twilio_account_sid.trim() : null,
-        typeof s.twilio_auth_token === 'string' ? s.twilio_auth_token.trim() : null,
+        resolveSecretUpdate(s.twilio_auth_token),
         typeof s.twilio_whatsapp_number === 'string' ? s.twilio_whatsapp_number.trim() : null,
-        typeof s.gemini_api_key === 'string' ? s.gemini_api_key.trim() : null,
+        resolveSecretUpdate(s.gemini_api_key),
         s.auto_exam_reminder_days ? JSON.stringify(s.auto_exam_reminder_days) : null,
         s.auto_fee_reminder_days_before ?? null,
         s.auto_fee_overdue_interval_days ?? null,
@@ -100,9 +126,9 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
         typeof s.twilio_content_sid === 'string' ? s.twilio_content_sid.trim() : null,
       ]
     );
-    res.json({ settings: updated });
+    res.json({ settings: sanitizeSettingsResponse(updated) });
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to update settings' });
+    res.status(500).json({ error: 'Failed to update settings' });
   }
 });
 
@@ -159,6 +185,7 @@ router.post('/settings/factory-reset', requireAuth, requireRole('admin'), async 
         users
       RESTART IDENTITY CASCADE;
     `);
+    await ensureDefaultClasses();
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Factory reset failed' });

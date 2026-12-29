@@ -69,7 +69,7 @@ export const DashboardPage: React.FC = () => {
     {
       label: 'Active Students',
       value: stats.activeStudents,
-      sub: canViewAcademics ? `${stats.homeworkDispatched} homework alerts sent` : 'Enrolled students directory',
+      sub: canViewAcademics ? `${stats.homeworkDispatched} homework sent` : 'Enrolled students',
       icon: Users,
       tone: 'bg-[#72182E]/12 text-[#72182E]',
       to: '/students',
@@ -78,43 +78,43 @@ export const DashboardPage: React.FC = () => {
     {
       label: 'Upcoming Exams',
       value: upcomingExams.length,
-      sub: upcomingExams[0] ? `Next: ${upcomingExams[0].subject} (${upcomingExams[0].exam_date})` : 'Schedule exam & auto-reminders',
+      sub: upcomingExams[0] ? `Next: ${upcomingExams[0].subject} (${upcomingExams[0].exam_date})` : 'Exam schedule',
       icon: CalendarClock,
       tone: 'bg-[#58665A]/15 text-[#424E44]',
       to: '/exams',
       roles: ['teacher'],
     },
     {
-      label: 'Homework Alerts Sent',
+      label: 'Homework Sent',
       value: stats.homeworkDispatched,
-      sub: 'Shared directly to parents on WhatsApp',
+      sub: 'Sent via WhatsApp',
       icon: BookOpen,
       tone: 'bg-[#72182E]/12 text-[#72182E]',
       to: '/homework',
       roles: ['teacher'],
     },
     {
-      label: 'Pending Leave Requests',
+      label: 'Pending Leaves',
       value: stats.pendingLeaves || 0,
-      sub: 'Parent leave notes awaiting review',
+      sub: 'Parent leave notes',
       icon: ClipboardCheck,
       tone: 'bg-amber-100 text-amber-800',
       to: '/attendance',
       roles: ['teacher'],
     },
     {
-      label: 'Admission Inquiries',
+      label: 'Admission Leads',
       value: stats.totalInquiries,
-      sub: `${stats.activeLeads} active leads · ${stats.admittedLeads} admitted`,
+      sub: `${stats.activeLeads} active · ${stats.admittedLeads} admitted`,
       icon: UserPlus,
       tone: 'bg-[#58665A]/15 text-[#424E44]',
       to: '/admissions',
       roles: ['admin', 'admission'],
     },
     {
-      label: 'WhatsApp Dispatched',
+      label: 'WhatsApp Sent',
       value: stats.whatsappSent,
-      sub: `${stats.whatsappInbound} parent replies · ${stats.autoRemindersSent} auto-reminders`,
+      sub: `${stats.whatsappInbound} replies · ${stats.autoRemindersSent} auto`,
       icon: MessageSquareText,
       tone: 'bg-[#72182E]/12 text-[#72182E]',
       to: '/logs',
@@ -123,7 +123,7 @@ export const DashboardPage: React.FC = () => {
     {
       label: 'Pending Fees',
       value: formatINR(stats.pendingFees),
-      sub: `${stats.overdueInvoices} overdue · ${formatINR(stats.collectedFees)} collected`,
+      sub: `${stats.overdueInvoices} overdue · ${formatINR(stats.collectedFees)} paid`,
       icon: CreditCard,
       tone: 'bg-amber-100 text-amber-800',
       to: '/fees',
@@ -132,7 +132,7 @@ export const DashboardPage: React.FC = () => {
     {
       label: 'Fees Collected',
       value: formatINR(stats.collectedFees),
-      sub: `${stats.autoRemindersSent} fee & due reminders sent`,
+      sub: `${stats.autoRemindersSent} reminders sent`,
       icon: Send,
       tone: 'bg-[#58665A]/15 text-[#424E44]',
       to: '/fees',
@@ -141,26 +141,26 @@ export const DashboardPage: React.FC = () => {
   ].filter((c) => c.roles.includes(role));
 
   const quickActions = [
-    { to: '/whatsapp', label: 'WhatsApp Bot & Inbox', icon: MessageSquareText, desc: 'Test admission bot & chats', roles: ['admission'] },
-    { to: '/admissions', label: 'Admission Leads', icon: UserPlus, desc: 'Track inquiries & forms', roles: ['admission'] },
-    { to: '/attendance', label: 'Daily Attendance', icon: ClipboardCheck, desc: stats.pendingLeaves > 0 ? `${stats.pendingLeaves} pending leave reqs` : 'Roll call & absentee alerts', roles: ['admin', 'teacher'] },
-    { to: '/homework', label: 'Send Homework', icon: BookOpen, desc: 'Auto-notify class parents', roles: ['admin', 'teacher'] },
-    { to: '/exams', label: 'Exam & Worksheets', icon: CalendarClock, desc: 'Dates, syllabus & PDFs', roles: ['admin', 'teacher'] },
-    { to: '/notices', label: 'Diary & Notices', icon: Bell, desc: 'PTM, holidays & events', roles: ['admin', 'teacher'] },
-    { to: '/results', label: 'Publish Marks', icon: Award, desc: 'Report cards on WhatsApp', roles: ['admin', 'teacher'] },
-    { to: '/fees', label: 'Fee Reminders', icon: Send, desc: 'Due alerts & receipts', roles: ['admin', 'accounts'] },
-    { to: '/gate-pass', label: 'Early Pickup & Gate', icon: ShieldCheck, desc: 'Digital gate pass & parent alert', roles: ['admin', 'admission', 'teacher'] },
-    { to: '/logs', label: 'Automation Logs', icon: Zap, desc: 'Audit scheduled dispatches', roles: ['accounts'] },
+    { to: '/whatsapp', label: 'WhatsApp Bot', icon: MessageSquareText, desc: 'Test & reply', roles: ['admission'] },
+    { to: '/admissions', label: 'Admission Leads', icon: UserPlus, desc: 'Leads & forms', roles: ['admission'] },
+    { to: '/attendance', label: 'Attendance', icon: ClipboardCheck, desc: stats.pendingLeaves > 0 ? `${stats.pendingLeaves} pending` : 'Daily roll call', roles: ['admin', 'teacher'] },
+    { to: '/homework', label: 'Homework', icon: BookOpen, desc: 'Class alerts', roles: ['admin', 'teacher'] },
+    { to: '/exams', label: 'Exams & Sheets', icon: CalendarClock, desc: 'Dates & PDFs', roles: ['admin', 'teacher'] },
+    { to: '/notices', label: 'Diary & Notices', icon: Bell, desc: 'PTM & events', roles: ['admin', 'teacher'] },
+    { to: '/results', label: 'Results', icon: Award, desc: 'Report cards', roles: ['admin', 'teacher'] },
+    { to: '/fees', label: 'Fees', icon: Send, desc: 'Dues & receipts', roles: ['admin', 'accounts'] },
+    { to: '/gate-pass', label: 'Gate Pass', icon: ShieldCheck, desc: 'Early pickup', roles: ['admin', 'admission', 'teacher'] },
+    { to: '/logs', label: 'Logs', icon: Zap, desc: 'Audit trail', roles: ['accounts'] },
   ].filter((q) => q.roles.includes(role));
 
   const roleSubtitle =
     role === 'teacher'
-      ? 'Upload daily homework, exam schedules, worksheets, school diary notices, and marks directly to parents.'
+      ? 'Assigned classes, roll-no progress, homework & marks.'
       : role === 'admission'
-        ? 'Manage parent WhatsApp inquiries, test the Admission Bot, send admission forms, and convert leads.'
+        ? 'WhatsApp inquiries, leads & admission forms.'
         : role === 'accounts'
-          ? 'Manage student fee invoices, track collections, trigger automated fee due reminders, and review logs.'
-          : 'Automated Admission Inquiry Bot, Daily Homework, Exam Reminders, Worksheets, Diary, Marks & Fee Reminders.';
+          ? 'Fee invoices, collections & automated due alerts.'
+          : 'Admissions, academics, attendance & fees overview.';
 
   return (
     <div className="space-y-6">
@@ -285,9 +285,9 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Today&apos;s Class Compliance Check</h2>
+              <h2 className="text-sm font-bold text-slate-900">Today&apos;s Class Status</h2>
               <p className="text-xs text-slate-500">
-                Daily attendance marking and homework upload status across classes{stats.pendingLeaves > 0 ? ` · ${stats.pendingLeaves} leave request(s) pending` : ''}
+                Attendance &amp; homework tracker{stats.pendingLeaves > 0 ? ` · ${stats.pendingLeaves} pending leaves` : ''}
               </p>
             </div>
             <Link to="/attendance" className="text-xs font-semibold text-emerald-700 hover:underline shrink-0">
@@ -356,8 +356,8 @@ export const DashboardPage: React.FC = () => {
           <div className="lg:col-span-2 min-w-0 bg-white rounded-2xl border border-slate-200/80 p-5">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Live WhatsApp Automation Stream</h2>
-                <p className="text-xs text-slate-500">Real-time outbound parent updates and incoming inquiries</p>
+                <h2 className="text-sm font-bold text-slate-900">WhatsApp Activity</h2>
+                <p className="text-xs text-slate-500">Latest inbound &amp; outbound messages</p>
               </div>
               <Link to="/logs" className="text-xs font-semibold text-emerald-700 hover:underline">
                 View All Logs →

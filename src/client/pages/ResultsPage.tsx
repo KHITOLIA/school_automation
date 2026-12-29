@@ -130,9 +130,9 @@ export const ResultsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Exam Results & Personalized WhatsApp Marks Cards</h1>
+          <h1 className="text-xl font-bold text-slate-900">Results &amp; Report Cards</h1>
           <p className="text-xs text-slate-500">
-            Every parent receives their child's exact subject-wise marks, grade, remarks, and printable report card link.
+            Publish subject-wise marks &amp; digital report cards.
           </p>
         </div>
         <button
