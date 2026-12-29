@@ -78,9 +78,9 @@ export const HomeworkPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Daily Homework Automation</h1>
+        <h1 className="text-xl font-bold text-slate-900">Daily Homework</h1>
         <p className="text-xs text-slate-500">
-          Teachers post daily homework once—every parent of that class receives it instantly on WhatsApp with attachments.
+          Post homework once to notify class parents on WhatsApp.
         </p>
       </div>
 

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { ensureDefaultClassesForSchool } from '../db/defaultClasses.js';
 import { requireAuth, requireSuperAdmin } from '../middleware/auth.js';
 import { getPublicBaseUrl } from '../services/whatsapp.js';
 
@@ -83,6 +84,8 @@ router.post('/schools', requireAuth, requireSuperAdmin, async (req, res) => {
       [school.id, school.name]
     );
 
+    await ensureDefaultClassesForSchool(school.id);
+
     const baseUrl = getPublicBaseUrl();
     res.status(201).json({
       school: {
@@ -93,8 +96,8 @@ router.post('/schools', requireAuth, requireSuperAdmin, async (req, res) => {
         webhookUrl: `${baseUrl}/api/webhooks/whatsapp/${candidateSlug}`,
       },
     });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to create school client' });
+  } catch {
+    res.status(500).json({ error: 'Failed to create school client' });
   }
 });
 

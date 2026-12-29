@@ -116,9 +116,9 @@ export const SettingsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">White-Label School Knowledge Base & WhatsApp API Setup</h1>
+          <h1 className="text-xl font-bold text-slate-900">School &amp; WhatsApp Setup</h1>
           <p className="text-xs text-slate-500">
-            Customize school fees, bus routes, facilities, and connect your live Meta WhatsApp Cloud API or Twilio credentials.
+            School profile, staff classes, fees &amp; WhatsApp API keys.
           </p>
         </div>
 

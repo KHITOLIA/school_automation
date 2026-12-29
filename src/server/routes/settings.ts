@@ -1,9 +1,35 @@
 import { Router } from 'express';
 import { db } from '../db/client.js';
+import { ensureDefaultClassesForSchool } from '../db/defaultClasses.js';
 import { requireAuth, requireRole, requireSchoolContext } from '../middleware/auth.js';
 import { getPublicBaseUrl, sendWhatsAppMessage } from '../services/whatsapp.js';
 
 const router = Router();
+const MASK_PREFIX = '••••••';
+
+function maskSecret(val: string | null | undefined): string {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (s.length <= 4) return MASK_PREFIX;
+  return `${MASK_PREFIX}${s.slice(-4)}`;
+}
+
+function sanitizeSettingsResponse(row: any) {
+  if (!row) return row;
+  return {
+    ...row,
+    whatsapp_access_token: maskSecret(row.whatsapp_access_token),
+    twilio_auth_token: maskSecret(row.twilio_auth_token),
+    gemini_api_key: maskSecret(row.gemini_api_key),
+  };
+}
+
+function resolveSecretUpdate(submitted: unknown): string | null {
+  if (typeof submitted !== 'string') return null;
+  const trimmed = submitted.trim();
+  if (trimmed.startsWith(MASK_PREFIX)) return null;
+  return trimmed;
+}
 
 router.get('/public/school/:slug?', async (req, res) => {
   const slug = (req.params.slug || (typeof req.query.slug === 'string' ? req.query.slug : '') || '').trim().toLowerCase();
@@ -28,7 +54,7 @@ router.get('/public/school/:slug?', async (req, res) => {
   res.json({ school: row });
 });
 
-router.get('/settings', requireAuth, requireSchoolContext, async (req, res) => {
+router.get('/settings', requireAuth, requireRole('admin'), requireSchoolContext, async (req, res) => {
   const row = await db.queryOne(
     `SELECT ss.*, s.slug, s.name AS tenant_name
      FROM school_settings ss
@@ -39,7 +65,7 @@ router.get('/settings', requireAuth, requireSchoolContext, async (req, res) => {
   const baseUrl = getPublicBaseUrl();
   const slug = row?.slug || '';
   res.json({
-    settings: row,
+    settings: sanitizeSettingsResponse(row),
     webhookUrl: `${baseUrl}/api/webhooks/whatsapp/${slug}`,
     publicAdmissionUrl: `${baseUrl}/s/${slug}/apply`,
     schoolLoginUrl: `${baseUrl}/s/${slug}/login`,
@@ -106,11 +132,11 @@ router.put('/settings', requireAuth, requireRole('admin'), requireSchoolContext,
         typeof s.whatsapp_verify_token === 'string' ? s.whatsapp_verify_token.trim() : null,
         typeof s.whatsapp_phone_number_id === 'string' ? s.whatsapp_phone_number_id.trim() : null,
         typeof s.whatsapp_business_account_id === 'string' ? s.whatsapp_business_account_id.trim() : null,
-        typeof s.whatsapp_access_token === 'string' ? s.whatsapp_access_token.trim() : null,
+        resolveSecretUpdate(s.whatsapp_access_token),
         typeof s.twilio_account_sid === 'string' ? s.twilio_account_sid.trim() : null,
-        typeof s.twilio_auth_token === 'string' ? s.twilio_auth_token.trim() : null,
+        resolveSecretUpdate(s.twilio_auth_token),
         typeof s.twilio_whatsapp_number === 'string' ? s.twilio_whatsapp_number.trim() : null,
-        typeof s.gemini_api_key === 'string' ? s.gemini_api_key.trim() : null,
+        resolveSecretUpdate(s.gemini_api_key),
         s.auto_exam_reminder_days ? JSON.stringify(s.auto_exam_reminder_days) : null,
         s.auto_fee_reminder_days_before ?? null,
         s.auto_fee_overdue_interval_days ?? null,
@@ -120,9 +146,9 @@ router.put('/settings', requireAuth, requireRole('admin'), requireSchoolContext,
         req.schoolId!,
       ]
     );
-    res.json({ settings: updated });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to update settings' });
+    res.json({ settings: sanitizeSettingsResponse(updated) });
+  } catch {
+    res.status(500).json({ error: 'Failed to update settings' });
   }
 });
 
@@ -178,9 +204,10 @@ router.post('/settings/reset-school', requireAuth, requireRole('admin'), require
     await db.query('DELETE FROM uploaded_files WHERE school_id = $1', [sid]);
     await db.query('DELETE FROM students WHERE school_id = $1', [sid]);
     await db.query('DELETE FROM classes WHERE school_id = $1', [sid]);
+    await ensureDefaultClassesForSchool(sid);
     res.json({ ok: true });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'School reset failed' });
+  } catch {
+    res.status(500).json({ error: 'School reset failed' });
   }
 });
 

@@ -155,12 +155,12 @@ export const DashboardPage: React.FC = () => {
 
   const roleSubtitle =
     role === 'teacher'
-      ? 'Upload daily homework, exam schedules, worksheets, school diary notices, and marks directly to parents.'
+      ? 'Class attendance, homework, exams, notices, and marks.'
       : role === 'admission'
-        ? 'Manage parent WhatsApp inquiries, test the Admission Bot, send admission forms, and convert leads.'
+        ? 'WhatsApp inquiries, admission forms, and leads.'
         : role === 'accounts'
-          ? 'Manage student fee invoices, track collections, trigger automated fee due reminders, and review logs.'
-          : 'Automated Admission Inquiry Bot, Daily Homework, Exam Reminders, Worksheets, Diary, Marks & Fee Reminders.';
+          ? 'Invoices, collections, fee reminders, and logs.'
+          : 'Attendance, homework, exams, notices, marks & fees on WhatsApp.';
 
   return (
     <div className="space-y-6">

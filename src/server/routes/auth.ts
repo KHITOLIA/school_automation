@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { ensureDefaultClassesForSchool } from '../db/defaultClasses.js';
 import { requireAuth, requireRole, requireSchoolContext, signToken, type AuthUser, type UserRole } from '../middleware/auth.js';
 
 const router = Router();
@@ -35,7 +36,7 @@ router.post('/super-admin-setup', async (req, res) => {
       return;
     }
 
-    const hash = await bcrypt.hash(parsed.data.password, 10);
+    const hash = await bcrypt.hash(parsed.data.password, 11);
     const created = await db.queryOne<{ id: number; name: string; email: string; role: UserRole }>(
       `INSERT INTO users (school_id, name, email, password_hash, role, phone, subjects)
        VALUES (NULL, $1, LOWER($2), $3, 'super_admin', $4, 'Platform Owner')
@@ -55,8 +56,8 @@ router.post('/super-admin-setup', async (req, res) => {
       token: signToken(authUser),
       user: authUser,
     });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Super Admin setup failed' });
+  } catch {
+    res.status(500).json({ error: 'Super Admin setup failed' });
   }
 });
 
@@ -116,7 +117,7 @@ router.post('/onboard/:token', async (req, res) => {
     }
 
     const d = parsed.data;
-    const hash = await bcrypt.hash(d.adminPassword, 10);
+    const hash = await bcrypt.hash(d.adminPassword, 11);
 
     const admin = await db.queryOne<{ id: number; name: string; email: string; role: UserRole }>(
       `INSERT INTO users (school_id, name, email, password_hash, role, phone, subjects)
@@ -171,6 +172,8 @@ router.post('/onboard/:token', async (req, res) => {
       ]
     );
 
+    await ensureDefaultClassesForSchool(school.id);
+
     const authUser: AuthUser = {
       id: admin!.id,
       name: admin!.name,
@@ -185,8 +188,8 @@ router.post('/onboard/:token', async (req, res) => {
       token: signToken(authUser),
       user: authUser,
     });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'School onboarding failed' });
+  } catch {
+    res.status(500).json({ error: 'School onboarding failed' });
   }
 });
 
@@ -301,8 +304,8 @@ router.post('/login', async (req, res) => {
         subjects: user.subjects,
       },
     });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Login failed' });
+  } catch {
+    res.status(500).json({ error: 'Login failed' });
   }
 });
 
@@ -369,7 +372,7 @@ router.post('/users', requireAuth, requireRole('admin'), requireSchoolContext, a
       return;
     }
 
-    const hash = await bcrypt.hash(parsed.data.password, 10);
+    const hash = await bcrypt.hash(parsed.data.password, 11);
     const created = await db.queryOne<{ id: number } & Record<string, any>>(
       `INSERT INTO users (school_id, name, email, password_hash, role, phone, subjects)
        VALUES ($1, $2, LOWER($3), $4, $5, $6, $7)
@@ -393,7 +396,7 @@ router.post('/users', requireAuth, requireRole('admin'), requireSchoolContext, a
       res.status(409).json({ error: 'A staff account with this email already exists in this school.' });
       return;
     }
-    res.status(500).json({ error: err?.message || 'Could not create user' });
+    res.status(500).json({ error: 'Could not create user' });
   }
 });
 
@@ -463,11 +466,11 @@ router.post('/change-password', requireAuth, async (req, res) => {
       return;
     }
 
-    const nextHash = await bcrypt.hash(parsed.data.newPassword, 10);
+    const nextHash = await bcrypt.hash(parsed.data.newPassword, 11);
     await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [nextHash, req.user!.id]);
     res.json({ ok: true });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to change password' });
+  } catch {
+    res.status(500).json({ error: 'Failed to change password' });
   }
 });
 

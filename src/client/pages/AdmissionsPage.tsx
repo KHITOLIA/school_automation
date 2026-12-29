@@ -87,9 +87,9 @@ export const AdmissionsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Admission Inquiries & Leads Pipeline</h1>
+          <h1 className="text-xl font-bold text-slate-900">Admission Leads</h1>
           <p className="text-xs text-slate-500">
-            Leads captured automatically from WhatsApp inquiries and the online Admission Form.
+            WhatsApp inquiries and online admission forms.
           </p>
         </div>
         <button

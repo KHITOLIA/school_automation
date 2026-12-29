@@ -76,9 +76,9 @@ export const GatePassPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Early Pickup &amp; Digital Gate Pass Verification</h1>
+        <h1 className="text-xl font-bold text-slate-900">Digital Gate Pass</h1>
         <p className="text-xs text-slate-500">
-          Log authorized early dismissals at the gate/reception and send an instant WhatsApp safety confirmation to parents.
+          Log early pickups with guardian WhatsApp alerts.
         </p>
       </div>
 

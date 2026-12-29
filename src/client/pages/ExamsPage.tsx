@@ -111,9 +111,9 @@ export const ExamsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Exams, Auto-Reminders & Worksheets</h1>
+          <h1 className="text-xl font-bold text-slate-900">Exams &amp; Worksheets</h1>
           <p className="text-xs text-slate-500">
-            Schedule exams for automatic date + syllabus reminders, and share exam sheets or practice worksheets on WhatsApp.
+            Schedule exams for auto-reminders and share worksheets on WhatsApp.
           </p>
         </div>
 

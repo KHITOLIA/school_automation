@@ -35,9 +35,9 @@ export const AutomationLogsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">WhatsApp Delivery Logs & Cron Job History</h1>
+          <h1 className="text-xl font-bold text-slate-900">Automation &amp; Logs</h1>
           <p className="text-xs text-slate-500">
-            Full audit trail of every automated WhatsApp message, delivery status, and scheduled background check.
+            WhatsApp delivery status and scheduled cron runs.
           </p>
         </div>
         <div className="flex gap-2">

@@ -96,19 +96,19 @@ export const LoginPage: React.FC = () => {
 
           <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-[#FAF5EB]">
             {needsSuperAdminSetup
-              ? 'Create your Platform Super Admin account.'
-              : 'One SaaS platform to onboard & automate unlimited schools.'}
+              ? 'Set up Platform Super Admin'
+              : 'Multi-school WhatsApp automation'}
           </h2>
           <p className="mt-3 text-[#E3EAE0] text-xs lg:text-sm leading-relaxed">
-            Onboard unlimited private schools with isolated databases, dedicated setup links, and per-school Twilio/Meta WhatsApp numbers.
+            Isolated school portals with dedicated WhatsApp automation &amp; parent links.
           </p>
 
           <div className="mt-7 space-y-2.5 text-xs">
             {[
-              { title: 'Super Admin (You)', desc: 'Creates client schools, shares onboarding links, and monitors all workspaces.' },
-              { title: 'School Admin', desc: 'Configures school fees, bus routes, WhatsApp API & staff logins.' },
-              { title: 'Teachers / Admission / Accounts', desc: 'Role-scoped workspaces for homework, marks, leads & fee reminders.' },
-              { title: 'Parents (Zero Login)', desc: 'Receive everything directly on WhatsApp + web admission/report links.' },
+              { title: 'Super Admin', desc: 'Creates client schools and onboarding links.' },
+              { title: 'School Admin', desc: 'Sets classes, staff, fees & WhatsApp API.' },
+              { title: 'Teachers & Staff', desc: 'Attendance, homework, marks, leads & fees.' },
+              { title: 'Parents', desc: 'Instant WhatsApp updates without logging in.' },
             ].map((role) => (
               <div key={role.title} className="flex items-start gap-2.5 bg-[#F4EDE0]/10 border border-[#F4EDE0]/20 rounded-xl p-3">
                 <CheckCircle2 className="w-4 h-4 text-[#FAF5EB] shrink-0 mt-0.5" />
@@ -208,8 +208,8 @@ export const LoginPage: React.FC = () => {
             </div>
             <p className="text-xs text-slate-500 mt-1">
               {schoolInfo
-                ? 'Enter your school staff email and password.'
-                : 'Super Admins leave School Code blank. School staff can enter their School Code if needed.'}
+                ? 'Sign in with your school email and password.'
+                : 'Super Admins leave School Code blank.'}
             </p>
 
             {error && (

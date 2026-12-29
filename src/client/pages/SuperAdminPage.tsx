@@ -89,9 +89,9 @@ export const SuperAdminPage: React.FC = () => {
           <div className="inline-flex items-center text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
             Super Admin Control Center · Multi-Tenant SaaS
           </div>
-          <h1 className="text-2xl font-bold mt-2 text-[#1E2720]">Manage Unlimited Client Schools</h1>
+          <h1 className="text-2xl font-bold mt-2 text-[#1E2720]">Manage Client Schools</h1>
           <p className="text-xs text-[#4F5B51] mt-1">
-            Create a school client, share its unique Setup Link, and manage each school's isolated workspace &amp; WhatsApp webhook from one Render deployment.
+            Create schools, share onboarding links &amp; manage isolated workspaces.
           </p>
         </div>
         <button

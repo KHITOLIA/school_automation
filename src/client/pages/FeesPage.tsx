@@ -97,9 +97,9 @@ export const FeesPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Fee Management & Automated WhatsApp Reminders</h1>
+          <h1 className="text-xl font-bold text-slate-900">Fees &amp; Reminders</h1>
           <p className="text-xs text-slate-500">
-            Generate class or student invoices, send automated due/overdue reminders, and issue instant WhatsApp fee receipts.
+            Invoices, due reminders &amp; instant WhatsApp receipts.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

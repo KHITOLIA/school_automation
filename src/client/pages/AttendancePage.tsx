@@ -204,9 +204,9 @@ export const AttendancePage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Daily Attendance &amp; Parent Leave Requests</h1>
+          <h1 className="text-xl font-bold text-slate-900">Attendance &amp; Leaves</h1>
           <p className="text-xs text-slate-500">
-            1-tap class roll call auto-alerts absent parents on WhatsApp, syncs report card attendance %, and handles leave approvals.
+            Daily roll call, absentee alerts &amp; parent leave requests.
           </p>
         </div>
 

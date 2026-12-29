@@ -1,11 +1,25 @@
 import dotenv from 'dotenv';
+import crypto from 'node:crypto';
 
 dotenv.config();
+
+let runtimeJwtSecret = (process.env.JWT_SECRET || '').trim();
+
+export function setRuntimeJwtSecret(secret: string): void {
+  runtimeJwtSecret = secret.trim();
+}
+
+export function getJwtSecret(): string {
+  if (!runtimeJwtSecret) {
+    // Ephemeral fallback before DB bootstrap completes; bootstrap replaces with DB-persisted secret
+    runtimeJwtSecret = crypto.randomBytes(48).toString('hex');
+  }
+  return runtimeJwtSecret;
+}
 
 export const config = {
   port: Number(process.env.PORT || 4000),
   nodeEnv: process.env.NODE_ENV || 'development',
-  jwtSecret: process.env.JWT_SECRET || 'edupulse-dev-secret-change-in-prod-2026',
   databaseUrl: (process.env.DATABASE_URL || '').trim(),
   appBaseUrl: (process.env.APP_BASE_URL || '').trim(),
   whatsapp: {
