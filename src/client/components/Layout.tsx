@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  AlertTriangle,
   Award,
   Bell,
   BookOpen,
@@ -30,15 +31,15 @@ const navGroups: Array<{
   items: Array<{ to: string; label: string; icon: any; end?: boolean; roles: UserRole[] }>;
 }> = [
   {
-    label: 'Command Center',
+    label: 'Overview',
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, roles: ['admin', 'teacher', 'admission', 'accounts'] },
-      { to: '/whatsapp', label: 'WhatsApp Bot & Inbox', icon: MessageSquareText, roles: ['admin', 'admission'] },
+      { to: '/whatsapp', label: 'Messaging & Inbox', icon: MessageSquareText, roles: ['admin', 'admission'] },
       { to: '/admissions', label: 'Admission Leads', icon: UserPlus, roles: ['admin', 'admission'] },
     ],
   },
   {
-    label: 'School Automation',
+    label: 'Academics & Desk',
     items: [
       { to: '/students', label: 'Students & Parents', icon: Users, roles: ['admin', 'teacher', 'admission', 'accounts'] },
       { to: '/attendance', label: 'Attendance & Leaves', icon: ClipboardCheck, roles: ['admin', 'teacher'] },
@@ -51,9 +52,9 @@ const navGroups: Array<{
     ],
   },
   {
-    label: 'System',
+    label: 'Administration',
     items: [
-      { to: '/logs', label: 'Automation Logs', icon: Activity, roles: ['admin', 'accounts'] },
+      { to: '/logs', label: 'Delivery Logs', icon: Activity, roles: ['admin', 'accounts'] },
       { to: '/settings', label: 'School & API Setup', icon: Settings, roles: ['admin'] },
     ],
   },
@@ -111,13 +112,13 @@ export const Layout: React.FC = () => {
   };
 
   const SidebarContent = () => (
-    <div className="flex flex-col h-full bg-gradient-to-b from-[#58665A] to-[#48554A] text-[#F4EDE0] border-r border-[#F4EDE0]/20 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      <div className="px-5 py-5 border-b border-[#F4EDE0]/20 flex items-center justify-between">
+    <div className="flex flex-col h-full bg-[#465348] text-[#F4EDE0] border-r border-[#F4EDE0]/15 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <div className="px-5 py-4 border-b border-[#F4EDE0]/15 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <BrandLogo size="sm" />
           <div>
-            <div className="font-bold text-sm text-[#FAF5EB] tracking-tight">EduPulse AI</div>
-            <div className="text-[11px] text-[#DCE5DA] font-medium">WhatsApp School Suite</div>
+            <div className="font-bold text-sm text-[#FAF5EB] tracking-tight">EduPulse</div>
+            <div className="text-[11px] text-[#CBD5C9] font-medium">School Operations</div>
           </div>
         </div>
         <button onClick={() => setMobileOpen(false)} className="lg:hidden text-[#E3EAE0] hover:text-white cursor-pointer">
@@ -198,7 +199,7 @@ export const Layout: React.FC = () => {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col w-full min-w-0">
-        <header className="sticky top-0 z-30 w-full bg-[#5B695D]/95 backdrop-blur border-b border-[#F4EDE0]/20 text-[#FAF5EB] pt-[env(safe-area-inset-top)] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] lg:px-8 min-h-14 py-2 flex items-center justify-between gap-2">
+        <header className="sticky top-0 z-30 w-full bg-[#4E5C50]/95 backdrop-blur border-b border-[#F4EDE0]/15 text-[#FAF5EB] pt-[env(safe-area-inset-top)] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] lg:px-8 min-h-14 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -213,17 +214,17 @@ export const Layout: React.FC = () => {
               <span className="text-xs font-bold text-[#FAF5EB] whitespace-nowrap">EduPulse</span>
             </div>
             {waStatus?.configured && waStatus?.provider !== 'simulator' ? (
-              <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-[#1E2720] bg-[#F4EDE0] border border-[#D9CFBE] px-3 py-1.5 rounded-full">
-                <span className="w-2 h-2 rounded-full bg-[#72182E] animate-pulse" />
-                <span>Live WhatsApp Active ({waStatus.provider.toUpperCase()})</span>
+              <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-[#1E2720] bg-[#F5EFE3] border border-[#D4CBB8] px-3 py-1 rounded-md">
+                <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                <span>WhatsApp Connected ({waStatus.provider.toUpperCase()})</span>
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-[#1E2720] bg-[#F4EDE0] border border-[#D9CFBE] px-3 py-1.5 rounded-full">
+              <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-[#1E2720] bg-[#F5EFE3] border border-[#D4CBB8] px-3 py-1 rounded-md">
                 <span className="w-2 h-2 rounded-full bg-amber-600" />
                 <span>
                   {waStatus?.provider && waStatus.provider !== 'simulator'
                     ? `${waStatus.provider.toUpperCase()} Incomplete — Check Settings`
-                    : 'WhatsApp Simulator Mode (Connect API in Settings)'}
+                    : 'Sandbox Mode · Configure WhatsApp in Settings'}
                 </span>
               </div>
             )}
@@ -235,18 +236,18 @@ export const Layout: React.FC = () => {
               <button
                 onClick={handleRunAutomations}
                 disabled={runningAuto}
-                className="ep-keep-status inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="ep-keep-status inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-1.5 rounded-lg bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-semibold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
               >
                 <Zap className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{runningAuto ? 'Running Checks...' : 'Run Auto-Reminders Now'}</span>
-                <span className="sm:hidden">{runningAuto ? 'Running...' : 'Auto-Run'}</span>
+                <span className="hidden sm:inline">{runningAuto ? 'Running...' : 'Run Scheduled Jobs'}</span>
+                <span className="sm:hidden">{runningAuto ? 'Running...' : 'Run Jobs'}</span>
               </button>
             )}
           </div>
         </header>
 
         {toast && (
-          <div className="mx-4 lg:mx-8 mt-4 px-4 py-3 rounded-xl bg-[#5D1225] border border-[#F4EDE0]/25 text-[#FAF5EB] text-xs font-medium flex items-center justify-between shadow-sm">
+          <div className="mx-4 lg:mx-8 mt-4 px-4 py-2.5 rounded-lg bg-[#5D1225] border border-[#F4EDE0]/20 text-[#FAF5EB] text-xs font-medium flex items-center justify-between">
             <span>{toast}</span>
             <button onClick={() => setToast(null)} className="text-[#F4EDE0]/80 hover:text-white ml-4 cursor-pointer">
               <X className="w-4 h-4" />
@@ -255,10 +256,13 @@ export const Layout: React.FC = () => {
         )}
 
         {showFailureAlert && latestFailure && (
-          <div className="mx-4 lg:mx-8 mt-4 px-4 py-3 rounded-xl bg-[#F4EDE0] border border-[#72182E]/40 text-[#5D1225] text-xs font-medium flex items-center justify-between gap-3 shadow-xs">
-            <span>
-              ⚠️ <strong>Recent WhatsApp Delivery Failed</strong> (to *{latestFailure.phone_last4}):{' '}
-              {latestFailure.error_message || 'Check School & API Setup / Twilio Sandbox join status.'}
+          <div className="mx-4 lg:mx-8 mt-4 px-4 py-2.5 rounded-lg bg-[#F5EFE3] border border-[#72182E]/35 border-l-[3px] border-l-[#72182E] text-[#5D1225] text-xs font-medium flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-[#72182E]" />
+              <span>
+                <strong>WhatsApp Delivery Failed</strong> (to *{latestFailure.phone_last4}):{' '}
+                {latestFailure.error_message || 'Check School & API Setup or Twilio Sandbox join status.'}
+              </span>
             </span>
             <button
               type="button"

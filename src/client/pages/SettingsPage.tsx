@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
 import { api, clearAuth } from '../lib/api';
 import { MultiSelectDropdown } from '../components/MultiSelectDropdown';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const SettingsPage: React.FC = () => {
   const [tab, setTab] = useState<'school' | 'whatsapp' | 'staff'>('school');
@@ -145,17 +146,9 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
-      {toast && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {tab === 'school' && (
         <form onSubmit={handleSave} className="space-y-6">
@@ -537,9 +530,9 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => setSettings({ ...settings, whatsapp_provider: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold"
               >
-                <option value="simulator">Built-In Simulator (Works Instantly with Zero API Keys)</option>
-                <option value="twilio">Twilio WhatsApp API (Easiest Setup — Recommended)</option>
-                <option value="meta">Meta WhatsApp Cloud API (Official Production)</option>
+                <option value="simulator">Sandbox Mode (Portal Preview Only)</option>
+                <option value="twilio">Twilio WhatsApp API (Recommended)</option>
+                <option value="meta">Meta WhatsApp Cloud API</option>
               </select>
             </div>
 
@@ -758,20 +751,13 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
               {testResult && (
-                <div
-                  className={`p-2.5 rounded-lg text-xs font-medium ${
-                    testResult.ok
-                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
-                      : 'bg-rose-50 border border-rose-200 text-rose-800'
-                  }`}
-                >
-                  {testResult.ok ? '✅ ' : '❌ '}
+                <StatusNotice variant={testResult.ok ? 'success' : 'error'}>
                   {testResult.detail}
-                </div>
+                </StatusNotice>
               )}
             </div>
 
-            <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] rounded-2xl border border-[#F4EDE0]/20 p-5 space-y-3">
+            <div className="bg-[#48554A] text-[#FAF5EB] rounded-xl border border-[#F4EDE0]/15 p-5 space-y-3">
               <h3 className="text-sm font-bold">Live WhatsApp Webhook URL</h3>
               <div className="flex items-center gap-2 bg-[#232B24]/45 border border-[#F4EDE0]/20 rounded-xl p-2.5">
                 <code className="text-[11px] text-[#FAF5EB] break-all flex-1">{webhookUrl}</code>

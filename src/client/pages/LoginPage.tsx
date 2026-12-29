@@ -3,15 +3,13 @@ import { useNavigate, Link } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
-  CheckCircle2,
   FileText,
-  MessageSquareText,
-  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { api, DEFAULT_MOBILE_SERVER_URL, getApiBaseUrl, isNativeApp, saveAuth, setCustomServerUrl } from '../lib/api';
 import { InstallAppButton } from '../components/InstallAppButton';
 import { BrandLogo } from '../components/BrandLogo';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -88,81 +86,56 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="ep-shell min-h-screen flex flex-col lg:flex-row">
-      {/* Left Brand Panel (60% Deep Muted Sage Grey) */}
-      <div className="lg:w-5/12 bg-gradient-to-br from-[#58665A] via-[#4E5B50] to-[#414D43] text-[#FAF5EB] border-r border-[#F4EDE0]/20 p-8 lg:p-12 flex flex-col justify-between">
+      {/* Left Brand Anchor (Clean solid Sage, no promotional cards) */}
+      <div className="lg:w-5/12 bg-[#465348] text-[#FAF5EB] border-r border-[#F4EDE0]/15 p-8 lg:p-12 flex flex-col justify-between">
         <div>
-          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#72182E] border border-[#F4EDE0]/20 text-[#FAF5EB] text-xs font-semibold shadow-xs">
-            <MessageSquareText className="w-4 h-4" />
-            School WhatsApp Automation Suite
-          </div>
-
-          <div className="mt-7 flex items-center gap-3.5">
+          <div className="flex items-center gap-3.5">
             <BrandLogo size="lg" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-[#FAF5EB]">EduPulse AI</h1>
-              <p className="text-xs text-[#DCE5DA]">White-Label School Communication Platform</p>
+              <h1 className="text-xl font-bold tracking-tight text-[#FAF5EB]">EduPulse</h1>
+              <p className="text-xs text-[#CBD5C9]">School Operations &amp; Parent Messaging</p>
             </div>
           </div>
 
-          <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-[#FAF5EB]">
-            {needsSetup ? 'Set up your school workspace.' : 'Automated school WhatsApp platform.'}
-          </h2>
-          <p className="mt-2.5 text-[#E3EAE0] text-xs lg:text-sm leading-relaxed">
-            Admissions, attendance, homework, exams, marks &amp; fees on WhatsApp.
-          </p>
-
-          <div className="mt-6 space-y-2 text-xs">
-            {[
-              { title: 'Admin', desc: 'School setup, WhatsApp API & staff roles.' },
-              { title: 'Admission Desk', desc: 'Inquiries, leads & online admission forms.' },
-              { title: 'Teachers', desc: 'Class students, roll-no progress, homework & marks.' },
-              { title: 'Accounts', desc: 'Fee invoices, due alerts & digital receipts.' },
-              { title: 'Parents', desc: 'Direct WhatsApp updates — zero login needed.' },
-            ].map((role) => (
-              <div key={role.title} className="flex items-start gap-2.5 bg-[#F4EDE0]/10 border border-[#F4EDE0]/20 rounded-xl p-3">
-                <CheckCircle2 className="w-4 h-4 text-[#FAF5EB] shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold text-[#FAF5EB]">{role.title}: </span>
-                  <span className="text-[#E3EAE0]">{role.desc}</span>
-                </div>
-              </div>
-            ))}
+          <div className="mt-10 space-y-3 max-w-sm">
+            <h2 className="text-2xl lg:text-3xl font-bold leading-snug text-[#FAF5EB] tracking-tight">
+              {needsSetup ? 'Initial school setup' : 'School Staff Portal'}
+            </h2>
+            <p className="text-[#DCE5DA] text-xs lg:text-sm leading-relaxed">
+              Manage classes (LKG–12), attendance, homework, exam results, fee invoices, and parent WhatsApp notifications from one place.
+            </p>
           </div>
         </div>
 
-        <div className="mt-8 pt-5 border-t border-[#F4EDE0]/20 flex flex-wrap gap-3 text-xs">
-          {!needsSetup && (
-            <Link
-              to="/apply"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F4EDE0] hover:bg-[#EAE0CE] border border-[#D9CFBE] text-[#1E2720] font-semibold transition"
-            >
-              <FileText className="w-3.5 h-3.5 text-[#72182E]" />
-              Public Parent Admission Form
-            </Link>
-          )}
-          <InstallAppButton variant="dark" />
+        <div className="mt-10 pt-5 border-t border-[#F4EDE0]/15 space-y-3">
+          <div className="text-[11px] text-[#CBD5C9]">Academic Session 2026–27</div>
+          <div className="flex flex-wrap gap-2.5 text-xs">
+            {!needsSetup && (
+              <Link
+                to="/apply"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F5EFE3] hover:bg-[#EAE0CE] border border-[#D4CBB8] text-[#1E2720] font-semibold transition"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#72182E]" />
+                Parent Admission Form
+              </Link>
+            )}
+            <InstallAppButton variant="dark" />
+          </div>
         </div>
       </div>
 
-      {/* Right Card */}
+      {/* Right Workspace Card */}
       <div className="lg:w-7/12 flex items-center justify-center p-6 lg:p-12">
         {checking ? (
-          <div className="text-sm font-medium text-[#FAF5EB]">Checking workspace status...</div>
+          <div className="text-sm font-medium text-[#FAF5EB]">Checking workspace...</div>
         ) : needsSetup ? (
-          <div className="w-full max-w-xl bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
-              <Sparkles className="w-3.5 h-3.5" /> First-Time Fresh Setup
-            </div>
-            <h3 className="text-xl font-bold text-slate-900 mt-2">Create School &amp; Admin Account</h3>
+          <div className="w-full max-w-xl bg-white rounded-xl border border-slate-200 p-7 lg:p-8">
+            <h3 className="text-xl font-bold text-slate-900">Create School &amp; Admin Account</h3>
             <p className="text-xs text-slate-500 mt-1">
-              Classes LKG–12 included by default.
+              Classes LKG–12 are provisioned automatically.
             </p>
 
-            {error && (
-              <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-                {error}
-              </div>
-            )}
+            {error && <StatusNotice variant="error" className="mt-4">{error}</StatusNotice>}
 
             <form onSubmit={handleSetup} className="mt-5 space-y-5">
               <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -285,23 +258,19 @@ export const LoginPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
               >
-                {loading ? 'Initializing Fresh Workspace...' : 'Create Admin & Launch Clean Workspace'}
+                {loading ? 'Creating workspace...' : 'Create Admin & Continue'}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
           </div>
         ) : (
-          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <h3 className="text-xl font-bold text-slate-900">Staff Sign In</h3>
-            <p className="text-xs text-slate-500 mt-1">Sign in with your school credentials.</p>
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-7 lg:p-8">
+            <h3 className="text-xl font-bold text-slate-900">Sign In</h3>
+            <p className="text-xs text-slate-500 mt-1">Enter your school email and password.</p>
 
-            {error && (
-              <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-                {error}
-              </div>
-            )}
+            {error && <StatusNotice variant="error" className="mt-4">{error}</StatusNotice>}
 
             <form onSubmit={handleLogin} className="mt-5 space-y-4">
               <div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, Plus, Send, UserCheck, UserPlus } from 'lucide-react';
 import { api, formatDateTime } from '../lib/api';
+import { StatusNotice } from '../components/StatusNotice';
 
 const STATUS_COLORS: Record<string, string> = {
   new: 'bg-sky-100 text-sky-800',
@@ -101,11 +102,7 @@ export const AdmissionsPage: React.FC = () => {
         </button>
       </div>
 
-      {toast && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {showAdd && (
         <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-200 p-5 grid sm:grid-cols-3 gap-4">

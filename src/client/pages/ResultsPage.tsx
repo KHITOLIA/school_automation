@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, ExternalLink, Plus, Send, Trash2 } from 'lucide-react';
 import { api, apiUrl, formatDispatchResult, getStoredUser, isNativeApp } from '../lib/api';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const ResultsPage: React.FC = () => {
   const user = getStoredUser();
@@ -144,17 +145,9 @@ export const ResultsPage: React.FC = () => {
         </button>
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
-      {toast && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {students.length === 0 && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bell, Calendar, Clock, FileText, Send, Trash2 } from 'lucide-react';
 import { api, apiUrl, formatDateTime, formatDispatchResult, getStoredUser } from '../lib/api';
 import { FileUploadField } from '../components/FileUploadField';
+import { StatusNotice } from '../components/StatusNotice';
 
 const CATEGORIES = [
   { id: 'daily_diary', label: 'Daily Diary', badge: 'bg-emerald-100 text-emerald-800' },
@@ -107,17 +108,9 @@ export const NoticesDiaryPage: React.FC = () => {
         </p>
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
-      {toast && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         <form onSubmit={handleCreate} className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3.5">

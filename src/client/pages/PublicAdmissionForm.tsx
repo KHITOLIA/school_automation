@@ -68,7 +68,7 @@ export const PublicAdmissionForm: React.FC = () => {
   return (
     <div className="ep-shell min-h-screen py-8 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
-        <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] rounded-2xl p-6 shadow-sm border border-[#F4EDE0]/20">
+        <div className="bg-[#48554A] text-[#FAF5EB] rounded-xl p-6 border border-[#F4EDE0]/20">
           <div className="flex items-center gap-3.5">
             <BrandLogo size="md" />
             <div>

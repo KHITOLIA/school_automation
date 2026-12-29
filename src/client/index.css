@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --ep-sage-canvas: #7b8a7d;
-  --ep-sage-dark: #58665a;
-  --ep-sage-deep: #48554a;
-  --ep-cream-card: #f4ede0;
-  --ep-cream-light: #faf6ec;
-  --ep-cream-text: #faf5eb;
+  --ep-sage-canvas: #738275;
+  --ep-sage-dark: #48554a;
+  --ep-sage-deep: #3c473e;
+  --ep-cream-card: #f5efe3;
+  --ep-cream-light: #faf7f0;
+  --ep-cream-text: #faf6ec;
   --ep-burgundy: #72182e;
   --ep-burgundy-hover: #5d1225;
   --ep-ink: #1e2720;
@@ -22,23 +22,31 @@
 
   body {
     font-family: "Plus Jakarta Sans", "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: linear-gradient(155deg, #829184 0%, #738275 55%, #68776a 100%);
-    background-attachment: fixed;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--ep-sage-canvas);
     color: var(--ep-ink);
+  }
+
+  code,
+  kbd,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 
 /* ==========================================================================
-   Palette 2 Global Cohesive Theme:
-   60% Muted Sage Grey · 30% Warm Cream Beige · 10% Deep Burgundy
+   Palette 2 Architectural Surfaces:
+   Muted Sage Grey · Warm Cream Beige · Deep Burgundy
    ========================================================================== */
 
 .ep-shell {
-  background: linear-gradient(155deg, #829184 0%, #738275 55%, #68776a 100%);
+  background-color: var(--ep-sage-canvas);
   color: var(--ep-ink);
 }
 
-/* Direct canvas headings & loading labels sitting directly on Muted Sage Grey */
+/* Headings sitting directly on the Sage Grey workspace canvas */
 .ep-main > div > div:first-child:not(.ep-hero):not(.bg-white) h1,
 .ep-main > div > h1,
 .ep-main > .py-20,
@@ -46,32 +54,33 @@
 .ep-main > .py-16,
 .ep-main > div > .py-16 {
   color: var(--ep-cream-text);
+  letter-spacing: -0.015em;
 }
 
 .ep-main > div > div:first-child:not(.ep-hero):not(.bg-white) p {
   color: #e4ece2;
 }
 
-/* 30% Warm Cream Beige elevated cards, forms, modals & tables */
+/* Crisp flat Cream cards, panels & tables with structural 1px borders */
 .ep-shell .bg-white:not(.wa-phone-shell):not(.wa-phone-shell *):not(.ep-keep-bg) {
-  background: linear-gradient(180deg, #f6efe2 0%, #efe5d3 100%);
-  border-color: rgba(72, 85, 74, 0.22);
-  box-shadow: 0 10px 26px -14px rgba(24, 34, 26, 0.26);
+  background-color: var(--ep-cream-card);
+  border-color: rgba(72, 85, 74, 0.24);
+  box-shadow: 0 1px 2px rgba(24, 34, 26, 0.06);
   color: var(--ep-ink);
 }
 
 .ep-shell .bg-white\/95:not(.wa-phone-shell *) {
-  background-color: rgba(244, 237, 224, 0.96);
-  border-color: rgba(72, 85, 74, 0.22);
+  background-color: rgba(245, 239, 227, 0.97);
+  border-color: rgba(72, 85, 74, 0.24);
 }
 
-/* Harmonized Warm Oatmeal secondary containers inside Cream cards */
+/* Subtle recessed wells & table headers inside Cream containers */
 .ep-shell :is(.bg-slate-50, .bg-slate-50\/40, .bg-slate-50\/60, .bg-slate-50\/70):not(.wa-phone-shell *) {
-  background-color: #faf6ec;
+  background-color: var(--ep-cream-light);
 }
 
 .ep-shell .bg-slate-100:not(.wa-phone-shell *) {
-  background-color: #eae0ce;
+  background-color: #e9e0ce;
 }
 
 .ep-shell :is(.border-slate-100, .border-slate-200, .border-slate-200\/60, .border-slate-200\/70, .border-slate-200\/80, .border-slate-200\/90, .border-slate-300):not(.wa-phone-shell *) {
@@ -82,17 +91,17 @@
   border-color: rgba(72, 85, 74, 0.14);
 }
 
-/* Form inputs & focus rings inside Cream cards */
+/* Form controls */
 .ep-shell :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not(.wa-phone-input):not(.ep-keep-bg) {
-  background-color: #fcf9f2;
-  border-color: #c5bca7;
+  background-color: #fdfbf6;
+  border-color: #c6bda8;
   color: var(--ep-ink);
 }
 
 .ep-shell :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not(.wa-phone-input):focus {
   outline: none;
   border-color: var(--ep-burgundy);
-  box-shadow: 0 0 0 3px rgba(114, 24, 46, 0.16);
+  box-shadow: 0 0 0 2px rgba(114, 24, 46, 0.18);
 }
 
 .ep-shell input[type="checkbox"],
@@ -100,7 +109,7 @@
   accent-color: var(--ep-burgundy);
 }
 
-/* 10% Deep Burgundy primary CTA buttons, active tabs & pill switches */
+/* Primary action controls */
 .ep-shell :is(button, a).bg-emerald-700:not(.ep-keep-status):not(.wa-phone-shell *),
 .ep-shell :is(button, a).bg-emerald-600:not(.ep-keep-status):not(.wa-phone-shell *),
 .ep-shell :is(button, a).bg-slate-900:not(.ep-keep-status):not(.wa-phone-shell *) {
@@ -114,19 +123,18 @@
   border-color: var(--ep-burgundy-hover);
 }
 
-/* Active tab buttons & highlight pills inside Warm Cream surfaces */
+/* Highlighted interactive pills */
 .ep-shell :is(button, a).bg-emerald-50:not(.ep-keep-status):not(.wa-phone-shell *),
 .ep-shell :is(label, div).bg-emerald-50\/60:not(.ep-keep-status):not(.wa-phone-shell *) {
-  background-color: rgba(114, 24, 46, 0.1);
+  background-color: rgba(114, 24, 46, 0.09);
   border-color: rgba(114, 24, 46, 0.28);
   color: var(--ep-burgundy);
 }
 
 .ep-shell :is(button, a).bg-emerald-50:not(.ep-keep-status):not(.wa-phone-shell *):hover {
-  background-color: rgba(114, 24, 46, 0.18);
+  background-color: rgba(114, 24, 46, 0.16);
 }
 
-/* Accent icons, buttons, badges & links in Burgundy (keep semantic status green intact) */
 .ep-shell svg.text-emerald-700:not(.ep-keep-status),
 .ep-shell a.text-emerald-700:not(.ep-keep-status),
 .ep-shell button.text-emerald-700:not(.ep-keep-status),
@@ -137,15 +145,15 @@
   color: var(--ep-burgundy);
 }
 
-/* Toast notifications harmonized onto Sage Grey */
+/* Status feedback alerts */
 .ep-shell div.bg-emerald-50.border-emerald-200.text-emerald-900:not(.ep-keep-status) {
   background-color: var(--ep-cream-card);
-  border-color: rgba(114, 24, 46, 0.38);
-  color: #4f1020;
-  box-shadow: 0 8px 20px -12px rgba(24, 34, 26, 0.35);
+  border-color: rgba(72, 85, 74, 0.35);
+  color: var(--ep-ink);
+  box-shadow: 0 1px 3px rgba(24, 34, 26, 0.08);
 }
 
-/* WhatsApp Inbox active chat thread highlight */
+/* WhatsApp Inbox active chat highlight */
 .ep-shell button.bg-emerald-50\/80 {
   background-color: rgba(114, 24, 46, 0.1);
   border-left-color: var(--ep-burgundy);

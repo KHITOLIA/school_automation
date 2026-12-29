@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, ShieldCheck, Ticket } from 'lucide-react';
 import { api, apiUrl, formatDateTime, formatDispatchResult, getStoredUser, isNativeApp } from '../lib/api';
+import { StatusNotice } from '../components/StatusNotice';
 
 const RELATIONS = ['Father', 'Mother', 'Guardian', 'Grandparent', 'Uncle / Aunt', 'Sibling (Adult)'];
 
@@ -91,17 +92,9 @@ export const GatePassPage: React.FC = () => {
         </p>
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
-      {toast && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {students.length === 0 && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">

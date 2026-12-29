@@ -1,21 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowUpRight,
-  Award,
-  Bell,
-  BookOpen,
-  CalendarClock,
   CheckCircle2,
-  ClipboardCheck,
-  CreditCard,
   MessageSquareText,
-  Send,
-  ShieldCheck,
-  Sparkles,
-  UserPlus,
-  Users,
-  Zap,
+  Settings,
 } from 'lucide-react';
 import { api, formatDateTime, formatINR, getStoredUser } from '../lib/api';
 
@@ -23,8 +11,6 @@ export const DashboardPage: React.FC = () => {
   const user = getStoredUser();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [running, setRunning] = useState(false);
-  const [runResult, setRunResult] = useState<string | null>(null);
 
   const load = async () => {
     try {
@@ -39,28 +25,14 @@ export const DashboardPage: React.FC = () => {
     load();
   }, []);
 
-  const triggerSweep = async () => {
-    setRunning(true);
-    setRunResult(null);
-    try {
-      const res = await api.post('/api/automations/run-now');
-      setRunResult(`Sent ${res.totalSent} messages (${res.summary})`);
-      await load();
-    } finally {
-      setRunning(false);
-    }
-  };
-
   if (loading || !data) {
-    return <div className="py-20 text-center text-sm text-slate-500">Loading school automation command center...</div>;
+    return <div className="py-20 text-center text-sm text-[#FAF6EC]">Loading workspace...</div>;
   }
 
   const role = user?.role || 'teacher';
   const isAdmin = role === 'admin';
   const canUseBotDemo = isAdmin || role === 'admission';
   const canViewAdmissions = isAdmin || role === 'admission';
-  const canViewFees = isAdmin || role === 'accounts';
-  const canRunScheduler = isAdmin || role === 'accounts';
   const canViewAcademics = isAdmin || role === 'teacher';
 
   const { stats, school, upcomingExams, recentInquiries, recentMessages, recentRuns, complianceSummary } = data;
@@ -69,36 +41,28 @@ export const DashboardPage: React.FC = () => {
     {
       label: 'Active Students',
       value: stats.activeStudents,
-      sub: canViewAcademics ? `${stats.homeworkDispatched} homework sent` : 'Enrolled students',
-      icon: Users,
-      tone: 'bg-[#72182E]/12 text-[#72182E]',
+      sub: canViewAcademics ? `${stats.homeworkDispatched} homework sent` : 'Enrolled strength',
       to: '/students',
       roles: ['admin', 'teacher', 'admission', 'accounts'],
     },
     {
       label: 'Upcoming Exams',
       value: upcomingExams.length,
-      sub: upcomingExams[0] ? `Next: ${upcomingExams[0].subject} (${upcomingExams[0].exam_date})` : 'Exam schedule',
-      icon: CalendarClock,
-      tone: 'bg-[#58665A]/15 text-[#424E44]',
+      sub: upcomingExams[0] ? `Next: ${upcomingExams[0].subject} (${upcomingExams[0].exam_date})` : 'No upcoming schedule',
       to: '/exams',
       roles: ['teacher'],
     },
     {
       label: 'Homework Sent',
       value: stats.homeworkDispatched,
-      sub: 'Sent via WhatsApp',
-      icon: BookOpen,
-      tone: 'bg-[#72182E]/12 text-[#72182E]',
+      sub: 'Dispatched to parents',
       to: '/homework',
       roles: ['teacher'],
     },
     {
       label: 'Pending Leaves',
       value: stats.pendingLeaves || 0,
-      sub: 'Parent leave notes',
-      icon: ClipboardCheck,
-      tone: 'bg-amber-100 text-amber-800',
+      sub: 'Awaiting review',
       to: '/attendance',
       roles: ['teacher'],
     },
@@ -106,26 +70,20 @@ export const DashboardPage: React.FC = () => {
       label: 'Admission Leads',
       value: stats.totalInquiries,
       sub: `${stats.activeLeads} active · ${stats.admittedLeads} admitted`,
-      icon: UserPlus,
-      tone: 'bg-[#58665A]/15 text-[#424E44]',
       to: '/admissions',
       roles: ['admin', 'admission'],
     },
     {
-      label: 'WhatsApp Sent',
+      label: 'Messages Sent',
       value: stats.whatsappSent,
       sub: `${stats.whatsappInbound} replies · ${stats.autoRemindersSent} auto`,
-      icon: MessageSquareText,
-      tone: 'bg-[#72182E]/12 text-[#72182E]',
       to: '/logs',
       roles: ['admin'],
     },
     {
       label: 'Pending Fees',
       value: formatINR(stats.pendingFees),
-      sub: `${stats.overdueInvoices} overdue · ${formatINR(stats.collectedFees)} paid`,
-      icon: CreditCard,
-      tone: 'bg-amber-100 text-amber-800',
+      sub: `${stats.overdueInvoices} overdue · ${formatINR(stats.collectedFees)} collected`,
       to: '/fees',
       roles: ['admin', 'accounts'],
     },
@@ -133,212 +91,150 @@ export const DashboardPage: React.FC = () => {
       label: 'Fees Collected',
       value: formatINR(stats.collectedFees),
       sub: `${stats.autoRemindersSent} reminders sent`,
-      icon: Send,
-      tone: 'bg-[#58665A]/15 text-[#424E44]',
       to: '/fees',
       roles: ['accounts'],
     },
   ].filter((c) => c.roles.includes(role));
 
-  const quickActions = [
-    { to: '/whatsapp', label: 'WhatsApp Bot', icon: MessageSquareText, desc: 'Test & reply', roles: ['admission'] },
-    { to: '/admissions', label: 'Admission Leads', icon: UserPlus, desc: 'Leads & forms', roles: ['admission'] },
-    { to: '/attendance', label: 'Attendance', icon: ClipboardCheck, desc: stats.pendingLeaves > 0 ? `${stats.pendingLeaves} pending` : 'Daily roll call', roles: ['admin', 'teacher'] },
-    { to: '/homework', label: 'Homework', icon: BookOpen, desc: 'Class alerts', roles: ['admin', 'teacher'] },
-    { to: '/exams', label: 'Exams & Sheets', icon: CalendarClock, desc: 'Dates & PDFs', roles: ['admin', 'teacher'] },
-    { to: '/notices', label: 'Diary & Notices', icon: Bell, desc: 'PTM & events', roles: ['admin', 'teacher'] },
-    { to: '/results', label: 'Results', icon: Award, desc: 'Report cards', roles: ['admin', 'teacher'] },
-    { to: '/fees', label: 'Fees', icon: Send, desc: 'Dues & receipts', roles: ['admin', 'accounts'] },
-    { to: '/gate-pass', label: 'Gate Pass', icon: ShieldCheck, desc: 'Early pickup', roles: ['admin', 'admission', 'teacher'] },
-    { to: '/logs', label: 'Logs', icon: Zap, desc: 'Audit trail', roles: ['accounts'] },
-  ].filter((q) => q.roles.includes(role));
-
   const roleSubtitle =
     role === 'teacher'
-      ? 'Assigned classes, roll-no progress, homework & marks.'
+      ? 'Assigned classes, roll-no progress, homework & marks'
       : role === 'admission'
-        ? 'WhatsApp inquiries, leads & admission forms.'
+        ? 'Parent inquiries, leads & online admission forms'
         : role === 'accounts'
-          ? 'Fee invoices, collections & automated due alerts.'
-          : 'Admissions, academics, attendance & fees overview.';
+          ? 'Fee invoices, collections & scheduled reminders'
+          : `Academic Session ${school?.academic_session || '2026-27'}`;
 
   return (
     <div className="space-y-6">
-      {/* Header Banner (30% Warm Cream Beige + 10% Deep Burgundy CTA) */}
-      <div className="ep-hero rounded-2xl bg-gradient-to-br from-[#F6EFE3] to-[#EDE2CF] text-[#1E2720] border border-[#48554A]/20 p-6 lg:p-7 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+      {/* Crisp Operational Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-3 py-1 rounded-full shadow-xs">
-            <Sparkles className="w-3.5 h-3.5" />
-            {school?.whatsapp_provider === 'simulator'
-              ? 'Built-In Simulator Mode (Ready for Meta/Twilio API)'
-              : `${school?.whatsapp_provider?.toUpperCase()} WhatsApp API Connected`}
-          </div>
-          <h1 className="text-2xl lg:text-3xl font-bold mt-2.5 tracking-tight text-[#1E2720]">
-            {school?.school_name || 'School Automation'}
+          <h1 className="text-xl lg:text-2xl font-bold text-[#FAF6EC] tracking-tight">
+            {school?.school_name || 'School Workspace'}
           </h1>
-          <p className="text-[#4F5B51] text-xs lg:text-sm mt-1">{roleSubtitle}</p>
+          <p className="text-xs text-[#E4ECE2] mt-0.5">{roleSubtitle}</p>
         </div>
 
-        {(canUseBotDemo || canRunScheduler) && (
-          <div className="flex flex-wrap gap-2.5">
+        {(canUseBotDemo || isAdmin) && (
+          <div className="flex flex-wrap items-center gap-2">
             {canUseBotDemo && (
               <Link
                 to="/whatsapp"
-                className="ep-keep-status inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-bold shadow-xs transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FAF6EC] hover:bg-[#EFE7D8] text-[#1E2720] border border-[#48554A]/25 text-xs font-semibold transition"
               >
-                <MessageSquareText className="w-4 h-4" />
-                Test WhatsApp Bot Live
+                <MessageSquareText className="w-3.5 h-3.5 text-[#72182E]" />
+                Messaging &amp; Preview
               </Link>
             )}
-            {canRunScheduler && (
-              <button
-                onClick={triggerSweep}
-                disabled={running}
-                className="ep-keep-status inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#58665A] hover:bg-[#48554A] text-[#FAF5EB] text-xs font-semibold transition cursor-pointer"
+            {isAdmin && (
+              <Link
+                to="/settings"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#48554A] hover:bg-[#3C473E] text-[#FAF5EB] border border-[#F4EDE0]/20 text-xs font-semibold transition"
               >
-                <Zap className="w-4 h-4 text-[#F4EDE0]" />
-                {running ? 'Running Cron...' : 'Run Exam & Fee Scheduler'}
-              </button>
+                <Settings className="w-3.5 h-3.5" />
+                School Setup
+              </Link>
             )}
           </div>
         )}
       </div>
 
-      {runResult && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ⚡ {runResult}
-        </div>
-      )}
-
+      {/* First-Time Checklist (only when empty for Admin) */}
       {stats.activeStudents === 0 && isAdmin && (
-        <div className="bg-white rounded-2xl border border-emerald-200 p-5 space-y-3">
-          <div className="text-sm font-bold text-slate-900">
-            Fresh Workspace Ready — Follow These Steps to Test From Scratch:
-          </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
-            <Link to="/settings" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
-              <div className="font-bold text-emerald-800">1. School Info & Fees</div>
-              <div className="text-slate-500 mt-0.5">Add fee slabs, bus routes & facilities for bot replies.</div>
-            </Link>
-            <Link to="/settings" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
-              <div className="font-bold text-emerald-800">2. Staff Logins</div>
-              <div className="text-slate-500 mt-0.5">Create Teacher, Admission & Accounts staff accounts.</div>
-            </Link>
-            <Link to="/students" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
-              <div className="font-bold text-emerald-800">3. Classes & Students</div>
-              <div className="text-slate-500 mt-0.5">Add your first class and student + parent WhatsApp.</div>
-            </Link>
-            <Link to="/whatsapp" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
-              <div className="font-bold text-emerald-800">4. Test Parent Bot</div>
-              <div className="text-slate-500 mt-0.5">Simulate a parent inquiry & admission form capture.</div>
-            </Link>
-            <Link to="/homework" className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400">
-              <div className="font-bold text-emerald-800">5. Send Homework & Fees</div>
-              <div className="text-slate-500 mt-0.5">Publish homework, marks, or fee reminders.</div>
-            </Link>
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+          <div className="text-xs font-bold text-slate-900">Setup Checklist</div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2 text-xs">
+            {[
+              { to: '/settings', title: '1. School Profile', sub: 'Fee slabs, bus & facilities' },
+              { to: '/settings', title: '2. Staff Accounts', sub: 'Assign classes to teachers' },
+              { to: '/students', title: '3. Add Students', sub: 'Directory (LKG–Class 12)' },
+              { to: '/whatsapp', title: '4. Preview Replies', sub: 'Test parent WhatsApp desk' },
+              { to: '/homework', title: '5. First Dispatch', sub: 'Send homework or fee dues' },
+            ].map((step) => (
+              <Link
+                key={step.title}
+                to={step.to}
+                className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 hover:border-[#72182E]/50 transition"
+              >
+                <div className="font-semibold text-[#72182E]">{step.title}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{step.sub}</div>
+              </Link>
+            ))}
           </div>
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className={`grid sm:grid-cols-2 ${cards.length >= 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
-        {cards.map((c) => (
-          <Link
-            key={c.label}
-            to={c.to}
-            className="group bg-white rounded-2xl border border-slate-200/80 p-5 hover:border-[#72182E]/45 hover:shadow-sm transition"
-          >
-            <div className="flex items-center justify-between">
-              <div className={`w-10 h-10 rounded-xl ${c.tone} flex items-center justify-center`}>
-                <c.icon className="w-5 h-5" />
-              </div>
-              <ArrowUpRight className="w-4 h-4 text-[#7B8A7D] group-hover:text-[#72182E] transition" />
-            </div>
-            <div className="mt-4 text-2xl font-bold text-slate-900 tabular-nums">{c.value}</div>
-            <div className="text-xs font-semibold text-slate-700 mt-0.5">{c.label}</div>
-            <div className="text-[11px] text-slate-500 mt-1">{c.sub}</div>
-          </Link>
-        ))}
-      </div>
-
-      {/* Quick Actions */}
-      <div className={`grid grid-cols-2 ${quickActions.length >= 5 ? 'md:grid-cols-5' : quickActions.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3`}>
-        {quickActions.map((q) => (
-          <Link
-            key={q.to}
-            to={q.to}
-            className="bg-white rounded-xl border border-slate-200/80 p-3.5 hover:border-[#72182E]/45 transition flex items-start gap-3"
-          >
-            <div className="w-8 h-8 rounded-lg bg-[#72182E]/10 text-[#72182E] flex items-center justify-center shrink-0">
-              <q.icon className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-slate-900">{q.label}</div>
-              <div className="text-[11px] text-slate-500">{q.desc}</div>
-            </div>
-          </Link>
-        ))}
+      {/* Segmented Metric Strip */}
+      <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+        <div
+          className={`grid sm:grid-cols-2 ${cards.length >= 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'} divide-y sm:divide-y-0 sm:divide-x divide-slate-200`}
+        >
+          {cards.map((c) => (
+            <Link key={c.label} to={c.to} className="block p-4 lg:p-5 hover:bg-slate-50/70 transition">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{c.label}</div>
+              <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{c.value}</div>
+              <div className="text-[11px] text-slate-500 mt-1">{c.sub}</div>
+            </Link>
+          ))}
+        </div>
       </div>
 
       {/* Principal Daily Compliance Tracker (Admin only) */}
       {isAdmin && Array.isArray(complianceSummary) && complianceSummary.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Today&apos;s Class Status</h2>
               <p className="text-xs text-slate-500">
-                Attendance &amp; homework tracker{stats.pendingLeaves > 0 ? ` · ${stats.pendingLeaves} pending leaves` : ''}
+                Daily attendance &amp; homework coverage{stats.pendingLeaves > 0 ? ` · ${stats.pendingLeaves} pending leaves` : ''}
               </p>
             </div>
             <Link to="/attendance" className="text-xs font-semibold text-emerald-700 hover:underline shrink-0">
-              Open Attendance &amp; Leaves →
+              Open Attendance →
             </Link>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                  <th className="py-2 pr-3 font-semibold">Class &amp; Section</th>
-                  <th className="py-2 px-3 font-semibold">Students</th>
-                  <th className="py-2 px-3 font-semibold">Attendance Today</th>
-                  <th className="py-2 pl-3 font-semibold">Homework Today</th>
+              <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-5 py-2.5 font-semibold">Class</th>
+                  <th className="px-4 py-2.5 font-semibold">Students</th>
+                  <th className="px-4 py-2.5 font-semibold">Attendance Today</th>
+                  <th className="px-5 py-2.5 font-semibold">Homework Today</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {complianceSummary.map((row: any) => (
                   <tr key={row.id} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 pr-3">
-                      <div className="font-bold text-slate-900">
+                    <td className="px-5 py-2.5">
+                      <div className="font-semibold text-slate-900">
                         {row.name} {row.section}
                       </div>
                       {row.class_teacher_name && (
                         <div className="text-[11px] text-slate-500">{row.class_teacher_name}</div>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-600 tabular-nums">{row.student_count}</td>
-                    <td className="py-2.5 px-3">
+                    <td className="px-4 py-2.5 font-mono text-slate-700">{row.student_count}</td>
+                    <td className="px-4 py-2.5">
                       {Number(row.attendance_marked) > 0 ? (
-                        <span className="ep-keep-status inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
-                          <CheckCircle2 className="ep-keep-status w-3 h-3" />
+                        <span className="ep-keep-status inline-flex items-center gap-1.5 text-emerald-800 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
                           Marked ({row.attendance_marked}
                           {Number(row.absent_count) > 0 ? ` · ${row.absent_count} absent` : ''})
                         </span>
                       ) : (
-                        <span className="ep-keep-status inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[11px]">
-                          Pending
-                        </span>
+                        <span className="text-amber-800 font-medium">Pending</span>
                       )}
                     </td>
-                    <td className="py-2.5 pl-3">
+                    <td className="px-5 py-2.5">
                       {Number(row.homework_today) > 0 ? (
-                        <span className="ep-keep-status inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
-                          <CheckCircle2 className="ep-keep-status w-3 h-3" />
+                        <span className="ep-keep-status inline-flex items-center gap-1.5 text-emerald-800 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
                           {row.homework_today} Posted
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px]">
-                          None yet
-                        </span>
+                        <span className="text-slate-500">None yet</span>
                       )}
                     </td>
                   </tr>
@@ -349,50 +245,46 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* Main Split Grid */}
-      <div className={`grid ${isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-6`}>
-        {/* Recent WhatsApp Stream (Admin only) */}
+      {/* Operational Activity */}
+      <div className={`grid ${isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-5`}>
         {isAdmin && (
-          <div className="lg:col-span-2 min-w-0 bg-white rounded-2xl border border-slate-200/80 p-5">
-            <div className="flex items-center justify-between mb-4">
+          <div className="lg:col-span-2 min-w-0 bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">WhatsApp Activity</h2>
+                <h2 className="text-sm font-bold text-slate-900">Recent WhatsApp Activity</h2>
                 <p className="text-xs text-slate-500">Latest inbound &amp; outbound messages</p>
               </div>
               <Link to="/logs" className="text-xs font-semibold text-emerald-700 hover:underline">
-                View All Logs →
+                View All →
               </Link>
             </div>
-            <div className="space-y-2.5">
+            <div className="divide-y divide-slate-100">
               {recentMessages.length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-400">
-                  No WhatsApp messages dispatched yet. Test the bot in WhatsApp Bot & Inbox or publish homework.
+                  No messages dispatched yet.
                 </div>
               ) : (
                 recentMessages.map((m: any) => (
-                  <div
-                    key={m.id}
-                    className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50/70 border border-slate-200/60"
-                  >
+                  <div key={m.id} className="px-5 py-3 flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
-                          className={`ep-keep-status text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                          className={`ep-keep-status text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
                             m.direction === 'inbound'
                               ? 'bg-sky-100 text-sky-800'
                               : 'bg-emerald-100 text-emerald-800'
                           }`}
                         >
-                          {m.direction === 'inbound' ? 'Parent In' : m.category.replace('_', ' ')}
+                          {m.direction === 'inbound' ? 'Inbound' : m.category.replace('_', ' ')}
                         </span>
                         <span className="text-xs font-semibold text-slate-900">
                           {m.contact_name || m.phone}
                         </span>
-                        <span className="text-[11px] text-slate-400">{m.phone}</span>
+                        <span className="text-[11px] font-mono text-slate-400">{m.phone}</span>
                       </div>
                       <p className="text-xs text-slate-600 mt-1 line-clamp-2 whitespace-pre-line">{m.body}</p>
                     </div>
-                    <span className="text-[10px] text-slate-400 shrink-0">{formatDateTime(m.created_at)}</span>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">{formatDateTime(m.created_at)}</span>
                   </div>
                 ))
               )}
@@ -400,31 +292,30 @@ export const DashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* Role-scoped Right/Primary Panels */}
-        <div className={isAdmin ? 'space-y-6' : 'lg:col-span-2 grid lg:grid-cols-2 gap-6'}>
+        <div className={isAdmin ? 'space-y-5' : 'lg:col-span-2 grid lg:grid-cols-2 gap-5'}>
           {canViewAdmissions && (
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-slate-900">Latest Admission Inquiries</h2>
+            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900">Latest Admission Leads</h2>
                 <Link to="/admissions" className="text-xs font-semibold text-emerald-700 hover:underline">
                   Pipeline →
                 </Link>
               </div>
-              <div className="space-y-2.5">
+              <div className="divide-y divide-slate-100">
                 {recentInquiries.length === 0 ? (
-                  <div className="py-4 text-center text-xs text-slate-400">No admission leads captured yet.</div>
+                  <div className="py-6 text-center text-xs text-slate-400">No leads recorded yet.</div>
                 ) : (
                   recentInquiries.map((inq: any) => (
-                    <div key={inq.id} className="p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
+                    <div key={inq.id} className="px-5 py-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-900">
                           {inq.student_name || inq.parent_name || inq.parent_whatsapp}
                         </span>
-                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-800">
                           {inq.status.replace('_', ' ')}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-1">
+                      <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
                         {inq.applying_class || inq.inquiry_topic} · {inq.parent_whatsapp}
                       </div>
                     </div>
@@ -435,26 +326,26 @@ export const DashboardPage: React.FC = () => {
           )}
 
           {canViewAcademics && (
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-slate-900">Upcoming Exams (Auto-Remind)</h2>
+            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900">Upcoming Exams</h2>
                 <Link to="/exams" className="text-xs font-semibold text-emerald-700 hover:underline">
-                  Manage →
+                  Schedule →
                 </Link>
               </div>
-              <div className="space-y-2.5">
+              <div className="divide-y divide-slate-100">
                 {upcomingExams.length === 0 ? (
-                  <div className="py-4 text-center text-xs text-slate-400">No upcoming exams scheduled yet.</div>
+                  <div className="py-6 text-center text-xs text-slate-400">No upcoming exams.</div>
                 ) : (
                   upcomingExams.map((ex: any) => (
-                    <div key={ex.id} className="p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
-                      <div className="flex items-center justify-between">
+                    <div key={ex.id} className="px-5 py-3">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-900">
                           {ex.subject} · {ex.class_name} {ex.class_section}
                         </span>
-                        <span className="text-[11px] font-semibold text-emerald-700">{ex.exam_date}</span>
+                        <span className="text-[11px] font-mono font-semibold text-emerald-700">{ex.exam_date}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-1 line-clamp-1">{ex.syllabus}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{ex.syllabus}</div>
                     </div>
                   ))
                 )}
@@ -463,24 +354,24 @@ export const DashboardPage: React.FC = () => {
           )}
 
           {role === 'accounts' && (
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-slate-900">Recent Fee &amp; Scheduler Runs</h2>
+            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900">Recent Scheduled Runs</h2>
                 <Link to="/logs" className="text-xs font-semibold text-emerald-700 hover:underline">
-                  Automation Logs →
+                  Logs →
                 </Link>
               </div>
-              <div className="space-y-2.5">
+              <div className="divide-y divide-slate-100">
                 {(recentRuns || []).length === 0 ? (
-                  <div className="py-4 text-center text-xs text-slate-400">No automated scheduler runs recorded yet.</div>
+                  <div className="py-6 text-center text-xs text-slate-400">No scheduled runs recorded yet.</div>
                 ) : (
                   recentRuns.map((run: any) => (
-                    <div key={run.id} className="p-3 rounded-xl border border-slate-200/70 bg-slate-50/60 flex items-center justify-between gap-2">
+                    <div key={run.id} className="px-5 py-3 flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-xs font-bold text-slate-900 capitalize">{run.trigger_type} Check</div>
-                        <div className="text-[11px] text-slate-500">{run.summary || `${run.messages_sent || 0} reminder(s) sent`}</div>
+                        <div className="text-xs font-semibold text-slate-900 capitalize">{run.trigger_type} Run</div>
+                        <div className="text-[11px] text-slate-500">{run.summary || `${run.messages_sent || 0} sent`}</div>
                       </div>
-                      <span className="text-[10px] text-slate-400 shrink-0">{formatDateTime(run.created_at)}</span>
+                      <span className="text-[10px] font-mono text-slate-400 shrink-0">{formatDateTime(run.created_at)}</span>
                     </div>
                   ))
                 )}

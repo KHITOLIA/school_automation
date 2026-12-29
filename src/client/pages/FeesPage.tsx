@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, CheckCircle2, CreditCard, ExternalLink, Plus, Send } from 'lucide-react';
 import { api, apiUrl, formatDispatchResult, formatINR, isNativeApp } from '../lib/api';
+import { StatusNotice } from '../components/StatusNotice';
 
 const FEE_STATUS_BADGE: Record<string, string> = {
   paid: 'ep-keep-status bg-emerald-100 text-emerald-800',
@@ -152,17 +153,9 @@ export const FeesPage: React.FC = () => {
         </div>
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
-      {toast && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {students.length === 0 && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
