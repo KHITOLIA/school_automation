@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, MessageSquareText, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { api, saveAuth } from '../lib/api';
 import { InstallAppButton } from '../components/InstallAppButton';
 import { BrandLogo } from '../components/BrandLogo';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -77,52 +78,37 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="ep-shell min-h-screen flex flex-col lg:flex-row">
-      <div className="lg:w-5/12 bg-gradient-to-br from-[#58665A] via-[#4E5B50] to-[#414D43] text-[#FAF5EB] border-r border-[#F4EDE0]/20 p-8 lg:p-12 flex flex-col justify-between">
+      <div className="lg:w-5/12 bg-[#465348] text-[#FAF5EB] border-r border-[#F4EDE0]/15 p-8 lg:p-12 flex flex-col justify-between">
         <div>
-          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#72182E] border border-[#F4EDE0]/20 text-[#FAF5EB] text-xs font-semibold shadow-xs">
-            <MessageSquareText className="w-4 h-4" />
-            Multi-Tenant School WhatsApp SaaS
-          </div>
-
-          <div className="mt-7 flex items-center gap-3.5">
+          <div className="flex items-center gap-3.5">
             <BrandLogo size="lg" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-[#FAF5EB]">EduPulse AI</h1>
-              <p className="text-xs text-[#DCE5DA]">
-                {schoolInfo ? `${schoolInfo.name} Portal` : 'Agency Super Admin & School Workspaces'}
+              <h1 className="text-xl font-bold tracking-tight text-[#FAF5EB]">EduPulse</h1>
+              <p className="text-xs text-[#CBD5C9]">
+                {schoolInfo ? `${schoolInfo.name} Portal` : 'School Operations Platform'}
               </p>
             </div>
           </div>
 
-          <h2 className="mt-7 text-2xl lg:text-3xl font-bold leading-tight text-[#FAF5EB]">
-            {needsSuperAdminSetup
-              ? 'Set up Platform Super Admin'
-              : 'Multi-school WhatsApp automation'}
-          </h2>
-          <p className="mt-3 text-[#E3EAE0] text-xs lg:text-sm leading-relaxed">
-            Isolated school portals with dedicated WhatsApp automation &amp; parent links.
-          </p>
-
-          <div className="mt-7 space-y-2.5 text-xs">
-            {[
-              { title: 'Super Admin', desc: 'Creates client schools and onboarding links.' },
-              { title: 'School Admin', desc: 'Sets classes, staff, fees & WhatsApp API.' },
-              { title: 'Teachers & Staff', desc: 'Attendance, homework, marks, leads & fees.' },
-              { title: 'Parents', desc: 'Instant WhatsApp updates without logging in.' },
-            ].map((role) => (
-              <div key={role.title} className="flex items-start gap-2.5 bg-[#F4EDE0]/10 border border-[#F4EDE0]/20 rounded-xl p-3">
-                <CheckCircle2 className="w-4 h-4 text-[#FAF5EB] shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold text-[#FAF5EB]">{role.title}: </span>
-                  <span className="text-[#E3EAE0]">{role.desc}</span>
-                </div>
-              </div>
-            ))}
+          <div className="mt-10 space-y-3 max-w-sm">
+            <h2 className="text-2xl lg:text-3xl font-bold leading-snug text-[#FAF5EB] tracking-tight">
+              {needsSuperAdminSetup
+                ? 'Initial Platform Setup'
+                : schoolInfo
+                  ? schoolInfo.name
+                  : 'School Workspace Sign In'}
+            </h2>
+            <p className="text-[#DCE5DA] text-xs lg:text-sm leading-relaxed">
+              Manage classes (LKG–12), attendance, homework, exam results, fee invoices, and parent WhatsApp updates across client schools.
+            </p>
           </div>
         </div>
 
-        <div className="mt-8 pt-5 border-t border-[#F4EDE0]/20 flex flex-wrap gap-3 text-xs">
-          <InstallAppButton variant="dark" />
+        <div className="mt-10 pt-5 border-t border-[#F4EDE0]/15 space-y-3">
+          <div className="text-[11px] text-[#CBD5C9]">Academic Session 2026–27</div>
+          <div className="flex flex-wrap gap-2.5 text-xs">
+            <InstallAppButton variant="dark" />
+          </div>
         </div>
       </div>
 
@@ -130,20 +116,13 @@ export const LoginPage: React.FC = () => {
         {checking ? (
           <div className="text-sm font-medium text-[#FAF5EB]">Checking platform status...</div>
         ) : needsSuperAdminSetup ? (
-          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
-              <Sparkles className="w-3.5 h-3.5" /> Initial Platform Setup
-            </div>
-            <h3 className="text-xl font-bold text-slate-900 mt-2">Create Super Admin Login</h3>
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-7 lg:p-8">
+            <h3 className="text-xl font-bold text-slate-900">Create Super Admin Login</h3>
             <p className="text-xs text-slate-500 mt-1">
-              You will use this account to add client schools and generate their setup links.
+              Manage client schools and issue onboarding links from one console.
             </p>
 
-            {error && (
-              <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-                {error}
-              </div>
-            )}
+            {error && <StatusNotice variant="error" className="mt-4">{error}</StatusNotice>}
 
             <form onSubmit={handleSuperAdminSetup} className="mt-5 space-y-3.5">
               <div>
@@ -199,24 +178,17 @@ export const LoginPage: React.FC = () => {
             </form>
           </div>
         ) : (
-          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-sm p-7 lg:p-8">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-emerald-700" />
-              <h3 className="text-xl font-bold text-slate-900">
-                {schoolInfo ? `${schoolInfo.name} Sign In` : 'Super Admin & School Sign In'}
-              </h3>
-            </div>
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-7 lg:p-8">
+            <h3 className="text-xl font-bold text-slate-900">
+              {schoolInfo ? `${schoolInfo.name} Sign In` : 'Sign In'}
+            </h3>
             <p className="text-xs text-slate-500 mt-1">
               {schoolInfo
                 ? 'Sign in with your school email and password.'
                 : 'Super Admins leave School Code blank.'}
             </p>
 
-            {error && (
-              <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-                {error}
-              </div>
-            )}
+            {error && <StatusNotice variant="error" className="mt-4">{error}</StatusNotice>}
 
             <form onSubmit={handleLogin} className="mt-5 space-y-4">
               {!slug && (

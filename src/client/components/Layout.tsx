@@ -32,15 +32,15 @@ const navGroups: Array<{
   items: Array<{ to: string; label: string; icon: any; end?: boolean; roles: StaffRole[] }>;
 }> = [
   {
-    label: 'Command Center',
+    label: 'Overview',
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, roles: ['admin', 'teacher', 'admission', 'accounts'] },
-      { to: '/whatsapp', label: 'WhatsApp Bot & Inbox', icon: MessageSquareText, roles: ['admin', 'admission'] },
+      { to: '/whatsapp', label: 'Messaging & Inbox', icon: MessageSquareText, roles: ['admin', 'admission'] },
       { to: '/admissions', label: 'Admission Leads', icon: UserPlus, roles: ['admin', 'admission'] },
     ],
   },
   {
-    label: 'School Automation',
+    label: 'Academics & Desk',
     items: [
       { to: '/students', label: 'Students & Parents', icon: Users, roles: ['admin', 'teacher', 'admission', 'accounts'] },
       { to: '/attendance', label: 'Attendance & Leaves', icon: ClipboardCheck, roles: ['admin', 'teacher'] },
@@ -53,9 +53,9 @@ const navGroups: Array<{
     ],
   },
   {
-    label: 'System',
+    label: 'Administration',
     items: [
-      { to: '/logs', label: 'Automation Logs', icon: Activity, roles: ['admin', 'accounts'] },
+      { to: '/logs', label: 'Delivery Logs', icon: Activity, roles: ['admin', 'accounts'] },
       { to: '/settings', label: 'School & API Setup', icon: Settings, roles: ['admin'] },
     ],
   },
@@ -93,14 +93,14 @@ export const Layout: React.FC = () => {
   };
 
   const SidebarContent = () => (
-    <div className="flex flex-col h-full bg-gradient-to-b from-[#58665A] to-[#48554A] text-[#F4EDE0] border-r border-[#F4EDE0]/20">
-      <div className="px-5 py-5 border-b border-[#F4EDE0]/20 flex items-center justify-between">
+    <div className="flex flex-col h-full bg-[#465348] text-[#F4EDE0] border-r border-[#F4EDE0]/15">
+      <div className="px-5 py-4 border-b border-[#F4EDE0]/15 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <BrandLogo size="sm" />
           <div>
-            <div className="font-bold text-sm text-[#FAF5EB] tracking-tight">EduPulse AI</div>
-            <div className="text-[11px] text-[#DCE5DA] font-medium">
-              {isSuperAdmin ? 'Super Admin SaaS' : user?.schoolName || 'School Suite'}
+            <div className="font-bold text-sm text-[#FAF5EB] tracking-tight">EduPulse</div>
+            <div className="text-[11px] text-[#CBD5C9] font-medium">
+              {isSuperAdmin ? 'Platform Admin' : user?.schoolName || 'School Operations'}
             </div>
           </div>
         </div>
@@ -204,7 +204,7 @@ export const Layout: React.FC = () => {
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-[#5B695D]/95 backdrop-blur border-b border-[#F4EDE0]/20 text-[#FAF5EB] px-3 sm:px-4 lg:px-8 h-16 flex items-center justify-between gap-2">
+        <header className="sticky top-0 z-30 bg-[#4E5C50]/95 backdrop-blur border-b border-[#F4EDE0]/15 text-[#FAF5EB] px-3 sm:px-4 lg:px-8 min-h-14 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
@@ -218,7 +218,7 @@ export const Layout: React.FC = () => {
               <span className="text-xs font-bold text-[#FAF5EB] whitespace-nowrap">EduPulse</span>
             </div>
             {isSuperAdmin && activeSchool ? (
-              <div className="flex items-center gap-2 text-xs font-semibold bg-[#F4EDE0] border border-[#D9CFBE] px-3 py-1.5 rounded-full text-[#1E2720] min-w-0">
+              <div className="flex items-center gap-2 text-xs font-semibold bg-[#F5EFE3] border border-[#D4CBB8] px-3 py-1 rounded-md text-[#1E2720] min-w-0">
                 <Building2 className="w-3.5 h-3.5 shrink-0 text-[#72182E]" />
                 <span className="truncate">Viewing: {activeSchool.name}</span>
                 <Link
@@ -230,9 +230,9 @@ export const Layout: React.FC = () => {
                 </Link>
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-[#1E2720] bg-[#F4EDE0] border border-[#D9CFBE] px-3 py-1.5 rounded-full">
-                <span className="w-2 h-2 rounded-full bg-[#72182E] animate-pulse" />
-                <span>24×7 WhatsApp Automation Active</span>
+              <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-[#1E2720] bg-[#F5EFE3] border border-[#D4CBB8] px-3 py-1 rounded-md">
+                <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                <span>Multi-Tenant Workspace Active</span>
               </div>
             )}
           </div>
@@ -243,11 +243,11 @@ export const Layout: React.FC = () => {
               <button
                 onClick={handleRunAutomations}
                 disabled={runningAuto}
-                className="ep-keep-status inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="ep-keep-status inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-semibold transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
               >
                 <Zap className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{runningAuto ? 'Running Checks...' : 'Run Auto-Reminders Now'}</span>
-                <span className="sm:hidden">{runningAuto ? 'Running...' : 'Auto-Run'}</span>
+                <span className="hidden sm:inline">{runningAuto ? 'Running...' : 'Run Scheduled Jobs'}</span>
+                <span className="sm:hidden">{runningAuto ? 'Running...' : 'Run Jobs'}</span>
               </button>
             )}
           </div>

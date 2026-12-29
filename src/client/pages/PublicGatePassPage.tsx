@@ -46,8 +46,8 @@ export const PublicGatePassPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="max-w-lg mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] p-5 flex items-center justify-between gap-3">
+      <div className="max-w-lg mx-auto bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="bg-[#48554A] text-[#FAF5EB] p-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BrandLogo size="sm" />
             <div>

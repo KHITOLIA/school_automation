@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api, setActiveSchool } from '../lib/api';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const SuperAdminPage: React.FC = () => {
   const navigate = useNavigate();
@@ -84,34 +85,27 @@ export const SuperAdminPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="ep-hero rounded-2xl bg-gradient-to-br from-[#F6EFE3] to-[#EDE2CF] text-[#1E2720] border border-[#48554A]/20 p-6 lg:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <div className="inline-flex items-center text-[11px] font-bold uppercase tracking-wider text-[#FAF5EB] bg-[#72182E] px-2.5 py-1 rounded-full">
-            Super Admin Control Center · Multi-Tenant SaaS
-          </div>
-          <h1 className="text-2xl font-bold mt-2 text-[#1E2720]">Manage Client Schools</h1>
-          <p className="text-xs text-[#4F5B51] mt-1">
-            Create schools, share onboarding links &amp; manage isolated workspaces.
+          <h1 className="text-xl lg:text-2xl font-bold text-[#FAF6EC] tracking-tight">Client Schools</h1>
+          <p className="text-xs text-[#E4ECE2] mt-0.5">
+            Create isolated school workspaces, onboarding links &amp; WhatsApp webhooks.
           </p>
         </div>
         <button
           onClick={() => setShowCreate(!showCreate)}
-          className="ep-keep-status inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-bold cursor-pointer shrink-0 shadow-xs"
+          className="ep-keep-status inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#72182E] hover:bg-[#5D1225] text-[#FAF5EB] text-xs font-semibold cursor-pointer shrink-0"
         >
-          <Plus className="w-4 h-4" /> Add New School Client
+          <Plus className="w-4 h-4" /> Add School Client
         </button>
       </div>
 
-      {toast && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {createdBanner && (
-        <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 space-y-3">
-          <div className="text-sm font-bold text-emerald-950">
-            🎉 Ready to Share with "{createdBanner.name}"!
+        <div className="bg-white border border-emerald-300 rounded-xl p-5 space-y-3">
+          <div className="text-sm font-bold text-slate-900">
+            Workspace Created: {createdBanner.name}
           </div>
           <div className="grid sm:grid-cols-2 gap-3 text-xs">
             <div className="bg-white rounded-xl p-3 border border-emerald-200">

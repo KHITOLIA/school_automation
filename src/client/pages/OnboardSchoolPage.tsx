@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, Building2, Sparkles, UserCheck } from 'lucide-react';
+import { ArrowRight, Building2, UserCheck } from 'lucide-react';
 import { saveAuth } from '../lib/api';
 import { BrandLogo } from '../components/BrandLogo';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const OnboardSchoolPage: React.FC = () => {
   const { token } = useParams();
@@ -87,18 +88,18 @@ export const OnboardSchoolPage: React.FC = () => {
 
   return (
     <div className="ep-shell min-h-screen py-10 px-4">
-      <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-7 lg:p-8 space-y-5">
+      <div className="max-w-2xl mx-auto bg-white rounded-xl border border-slate-200 p-7 lg:p-8 space-y-5">
         <div className="flex items-center gap-3.5">
           <BrandLogo size="md" />
           <div>
-            <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#72182E]">
-              <Sparkles className="w-3 h-3" /> School Onboarding Wizard
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#72182E]">
+              School Onboarding
             </div>
             <h1 className="text-xl font-bold text-slate-900">Set Up {school?.name}</h1>
           </div>
         </div>
 
-        {error && <div className="p-3 rounded-lg bg-rose-50 text-xs font-medium text-rose-700">{error}</div>}
+        {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">

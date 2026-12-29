@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { CheckCheck, Send, Smartphone, Sparkles } from 'lucide-react';
+import { CheckCheck, Paperclip, Send, Smartphone } from 'lucide-react';
 
 export interface SimMessage {
   id: number | string;
@@ -101,8 +101,8 @@ export const WhatsAppPhonePreview: React.FC<WhatsAppPhonePreviewProps> = ({
             </div>
           </div>
         </div>
-        <span className="text-[10px] font-semibold uppercase tracking-wider bg-white/15 px-2 py-0.5 rounded-full flex items-center gap-1">
-          <Sparkles className="w-3 h-3" /> Live Bot
+        <span className="text-[10px] font-semibold uppercase tracking-wider bg-white/15 px-2 py-0.5 rounded-full flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" /> Auto-Reply
         </span>
       </div>
 
@@ -140,7 +140,7 @@ export const WhatsAppPhonePreview: React.FC<WhatsAppPhonePreviewProps> = ({
                       rel="noreferrer"
                       className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1"
                     >
-                      📎 {m.media_name || 'Open Attachment'}
+                      <Paperclip className="w-3 h-3 shrink-0" /> {m.media_name || 'Open Attachment'}
                     </a>
                   )}
                   <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-slate-400">

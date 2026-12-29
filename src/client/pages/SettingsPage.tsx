@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
 import { api, clearAuth } from '../lib/api';
 import { MultiSelectDropdown } from '../components/MultiSelectDropdown';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const SettingsPage: React.FC = () => {
   const [tab, setTab] = useState<'school' | 'whatsapp' | 'staff'>('school');
@@ -150,17 +151,9 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
-      {toast && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {tab === 'school' && (
         <form onSubmit={handleSave} className="space-y-6">
@@ -753,16 +746,9 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
               {testResult && (
-                <div
-                  className={`p-2.5 rounded-lg text-xs font-medium ${
-                    testResult.ok
-                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
-                      : 'bg-rose-50 border border-rose-200 text-rose-800'
-                  }`}
-                >
-                  {testResult.ok ? '✅ ' : '❌ '}
+                <StatusNotice variant={testResult.ok ? 'success' : 'error'}>
                   {testResult.detail}
-                </div>
+                </StatusNotice>
               )}
             </div>
 

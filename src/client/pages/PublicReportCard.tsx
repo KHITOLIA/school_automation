@@ -39,8 +39,8 @@ export const PublicReportCard: React.FC = () => {
           </button>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] p-6 flex items-center justify-between gap-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="bg-[#48554A] text-[#FAF5EB] p-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <BrandLogo size="lg" />
               <div>

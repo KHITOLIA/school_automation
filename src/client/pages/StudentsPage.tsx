@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { BarChart3, Download, ExternalLink, Loader2, Plus, Search, Trash2, Upload, Users, X } from 'lucide-react';
 import { api, formatDateTime, formatINR, getStoredUser } from '../lib/api';
 import { MultiSelectDropdown } from '../components/MultiSelectDropdown';
+import { StatusNotice } from '../components/StatusNotice';
 
 export const StudentsPage: React.FC = () => {
   const user = getStoredUser();
@@ -192,7 +193,7 @@ export const StudentsPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="bg-gradient-to-br from-[#58665A] to-[#48554A] text-[#FAF5EB] px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+            <div className="bg-[#48554A] text-[#FAF5EB] px-5 py-4 flex items-center justify-between gap-3 shrink-0">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#DCE5DA]">
                   Student Progress Report · {progressData?.student?.class_name || ''} {progressData?.student?.class_section || ''}
@@ -437,17 +438,9 @@ export const StudentsPage: React.FC = () => {
         )}
       </div>
 
-      {error && (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
-      {toast && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-          ✅ {toast}
-        </div>
-      )}
+      {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
       {isTeacher && classes.length === 0 && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
