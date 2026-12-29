@@ -17,7 +17,7 @@
   html,
   body {
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
@@ -151,20 +151,49 @@
   border-left-color: var(--ep-burgundy);
 }
 
-/* Custom subtle scrollbar */
+/* Broad, high-contrast scrollbars across all pages, tables, sidebars & modals */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 14px;
+  height: 14px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(244, 237, 224, 0.45);
+  background: rgba(30, 39, 32, 0.14);
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(114, 24, 46, 0.65);
+::-webkit-scrollbar-thumb {
+  background: rgba(66, 78, 68, 0.84);
+  border: 2px solid rgba(244, 237, 224, 0.78);
+  border-radius: 9999px;
+  min-height: 40px;
+  min-width: 40px;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: rgba(114, 24, 46, 0.92);
+  border-color: rgba(250, 246, 236, 0.9);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+aside nav::-webkit-scrollbar-track {
+  background: rgba(244, 237, 224, 0.12);
+}
+aside nav::-webkit-scrollbar-thumb {
+  background: rgba(244, 237, 224, 0.72);
+  border: 2px solid rgba(72, 85, 74, 0.9);
+}
+aside nav::-webkit-scrollbar-thumb:hover,
+aside nav::-webkit-scrollbar-thumb:active {
+  background: var(--ep-burgundy);
+  border-color: rgba(250, 245, 235, 0.9);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: auto;
+    scrollbar-color: rgba(66, 78, 68, 0.84) rgba(30, 39, 32, 0.14);
+  }
 }
 
 @media print {
