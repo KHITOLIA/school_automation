@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
-import { api, clearAuth } from '../lib/api';
+import { api, clearAuth, getStoredUser } from '../lib/api';
 import { MultiSelectDropdown } from '../components/MultiSelectDropdown';
 import { StatusNotice } from '../components/StatusNotice';
 
 export const SettingsPage: React.FC = () => {
+  const currentUser = getStoredUser();
   const [tab, setTab] = useState<'school' | 'whatsapp' | 'staff'>('school');
   const [settings, setSettings] = useState<any>(null);
   const [webhookUrl, setWebhookUrl] = useState('');
@@ -28,6 +29,8 @@ export const SettingsPage: React.FC = () => {
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
   const [resetText, setResetText] = useState('');
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<number | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
 
   const classDropdownOptions = classesList.map((c) => ({
     id: c.id,
@@ -101,6 +104,21 @@ export const SettingsPage: React.FC = () => {
       await load();
     } catch (err: any) {
       setError(err?.message || 'Could not update teacher class assignments.');
+    }
+  };
+
+  const handleDeleteStaff = async (member: { id: number; name: string }) => {
+    setError(null);
+    setDeletingUserId(member.id);
+    try {
+      await api.delete(`/api/auth/users/${member.id}`);
+      setConfirmDeleteUserId(null);
+      notify(`Removed staff account "${member.name}".`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not delete staff account.');
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -926,6 +944,7 @@ export const SettingsPage: React.FC = () => {
                   <th className="px-4 py-3">Role</th>
                   <th className="px-4 py-3">Assigned Classes</th>
                   <th className="px-4 py-3">Department / Subjects</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -984,6 +1003,41 @@ export const SettingsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3 text-slate-500">{u.subjects || '—'}</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {u.id === currentUser?.id ? (
+                          <span className="text-[11px] font-medium text-slate-400">You</span>
+                        ) : confirmDeleteUserId === u.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingUserId === u.id}
+                              onClick={() => handleDeleteStaff(u)}
+                              className="ep-keep-status px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingUserId === u.id ? 'Removing...' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingUserId === u.id}
+                              onClick={() => setConfirmDeleteUserId(null)}
+                              className="px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteUserId(u.id)}
+                            aria-label={`Delete ${u.name}`}
+                            title="Delete staff account"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

@@ -330,11 +330,22 @@ router.post('/change-password', requireAuth, async (req, res) => {
 
 router.delete('/users/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Valid staff user ID is required.' });
+    return;
+  }
   if (id === req.user!.id) {
     res.status(400).json({ error: 'You cannot delete your own logged-in account.' });
     return;
   }
-  await db.query('DELETE FROM users WHERE id = $1', [id]);
+  const deleted = await db.queryOne<{ id: number }>(
+    'DELETE FROM users WHERE id = $1 RETURNING id',
+    [id]
+  );
+  if (!deleted) {
+    res.status(404).json({ error: 'Staff account not found.' });
+    return;
+  }
   res.json({ ok: true });
 });
 
