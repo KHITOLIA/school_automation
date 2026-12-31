@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Plus, Save, Send, Settings as SettingsIcon, Shield, Trash2, Users } from 'lucide-react';
-import { api, clearAuth } from '../lib/api';
+import { api, clearAuth, getStoredUser } from '../lib/api';
 import { MultiSelectDropdown } from '../components/MultiSelectDropdown';
 import { StatusNotice } from '../components/StatusNotice';
 
 export const SettingsPage: React.FC = () => {
+  const currentUser = getStoredUser();
   const [tab, setTab] = useState<'school' | 'whatsapp' | 'staff'>('school');
   const [settings, setSettings] = useState<any>(null);
   const [webhookUrl, setWebhookUrl] = useState('');
@@ -29,6 +30,8 @@ export const SettingsPage: React.FC = () => {
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
   const [resetText, setResetText] = useState('');
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<number | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
 
   const classDropdownOptions = classesList.map((c) => ({
     id: c.id,
@@ -106,6 +109,21 @@ export const SettingsPage: React.FC = () => {
       await load();
     } catch (err: any) {
       setError(err?.message || 'Could not update teacher class assignments.');
+    }
+  };
+
+  const handleDeleteStaff = async (member: { id: number; name: string }) => {
+    setError(null);
+    setDeletingUserId(member.id);
+    try {
+      await api.delete(`/api/auth/users/${member.id}`);
+      setConfirmDeleteUserId(null);
+      notify(`Removed staff account "${member.name}".`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not delete staff account.');
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -911,15 +929,15 @@ export const SettingsPage: React.FC = () => {
             </form>
           </div>
 
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+          <div className="lg:col-span-8 min-w-0 bg-white rounded-xl border border-slate-200/80 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px]">
                 <tr>
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Assigned Classes</th>
-                  <th className="px-4 py-3">Department / Subjects</th>
+                  <th className="px-3.5 py-2.5">Staff Member</th>
+                  <th className="px-3 py-2.5">Role</th>
+                  <th className="px-3 py-2.5">Assigned Classes</th>
+                  <th className="px-3 py-2.5">Subjects</th>
+                  <th className="px-3.5 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -929,14 +947,16 @@ export const SettingsPage: React.FC = () => {
                   const hiddenCount = assigned.length - visibleAssigned.length;
                   return (
                     <tr key={u.id}>
-                      <td className="px-4 py-3 font-bold text-slate-900">{u.name}</td>
-                      <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                      <td className="px-4 py-3">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold uppercase text-[10px]">
+                      <td className="px-3.5 py-2.5">
+                        <div className="font-bold text-slate-900">{u.name}</div>
+                        <div className="text-[11px] font-mono text-slate-500">{u.email}</div>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold uppercase text-[10px]">
                           {u.role}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2.5">
                         {u.role !== 'teacher' ? (
                           <span className="text-[11px] text-slate-400">Role-based</span>
                         ) : (
@@ -946,7 +966,7 @@ export const SettingsPage: React.FC = () => {
                                 {visibleAssigned.map((c) => (
                                   <span
                                     key={c.id}
-                                    className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px] whitespace-nowrap"
+                                    className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px] whitespace-nowrap"
                                   >
                                     {c.name} {c.section}
                                   </span>
@@ -954,14 +974,14 @@ export const SettingsPage: React.FC = () => {
                                 {hiddenCount > 0 && (
                                   <span
                                     title={assigned.map((c) => `${c.name} ${c.section}`).join(', ')}
-                                    className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[10px] whitespace-nowrap"
+                                    className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px] whitespace-nowrap"
                                   >
                                     +{hiddenCount} more
                                   </span>
                                 )}
                               </>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px] whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px] whitespace-nowrap">
                                 None assigned
                               </span>
                             )}
@@ -977,7 +997,42 @@ export const SettingsPage: React.FC = () => {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-500">{u.subjects || '—'}</td>
+                      <td className="px-3 py-2.5 text-slate-500">{u.subjects || '—'}</td>
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                        {u.id === currentUser?.id ? (
+                          <span className="text-[11px] font-medium text-slate-400">You</span>
+                        ) : confirmDeleteUserId === u.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingUserId === u.id}
+                              onClick={() => handleDeleteStaff(u)}
+                              className="ep-keep-status px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingUserId === u.id ? 'Removing...' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingUserId === u.id}
+                              onClick={() => setConfirmDeleteUserId(null)}
+                              className="px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteUserId(u.id)}
+                            aria-label={`Delete ${u.name}`}
+                            title="Delete staff account"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
