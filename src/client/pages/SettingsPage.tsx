@@ -935,16 +935,15 @@ export const SettingsPage: React.FC = () => {
             </form>
           </div>
 
-          <div className="lg:col-span-8 min-w-0 bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+          <div className="lg:col-span-8 min-w-0 bg-white rounded-xl border border-slate-200/80 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px]">
                 <tr>
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Assigned Classes</th>
-                  <th className="px-4 py-3">Department / Subjects</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-3.5 py-2.5">Staff Member</th>
+                  <th className="px-3 py-2.5">Role</th>
+                  <th className="px-3 py-2.5">Assigned Classes</th>
+                  <th className="px-3 py-2.5">Subjects</th>
+                  <th className="px-3.5 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -954,14 +953,16 @@ export const SettingsPage: React.FC = () => {
                   const hiddenCount = assigned.length - visibleAssigned.length;
                   return (
                     <tr key={u.id}>
-                      <td className="px-4 py-3 font-bold text-slate-900">{u.name}</td>
-                      <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                      <td className="px-4 py-3">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold uppercase text-[10px]">
+                      <td className="px-3.5 py-2.5">
+                        <div className="font-bold text-slate-900">{u.name}</div>
+                        <div className="text-[11px] font-mono text-slate-500">{u.email}</div>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold uppercase text-[10px]">
                           {u.role}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2.5">
                         {u.role !== 'teacher' ? (
                           <span className="text-[11px] text-slate-400">Role-based</span>
                         ) : (
@@ -971,7 +972,7 @@ export const SettingsPage: React.FC = () => {
                                 {visibleAssigned.map((c) => (
                                   <span
                                     key={c.id}
-                                    className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px] whitespace-nowrap"
+                                    className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px] whitespace-nowrap"
                                   >
                                     {c.name} {c.section}
                                   </span>
@@ -979,14 +980,14 @@ export const SettingsPage: React.FC = () => {
                                 {hiddenCount > 0 && (
                                   <span
                                     title={assigned.map((c) => `${c.name} ${c.section}`).join(', ')}
-                                    className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[10px] whitespace-nowrap"
+                                    className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px] whitespace-nowrap"
                                   >
                                     +{hiddenCount} more
                                   </span>
                                 )}
                               </>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px] whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px] whitespace-nowrap">
                                 None assigned
                               </span>
                             )}
@@ -1002,8 +1003,8 @@ export const SettingsPage: React.FC = () => {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-500">{u.subjects || '—'}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-slate-500">{u.subjects || '—'}</td>
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         {u.id === currentUser?.id ? (
                           <span className="text-[11px] font-medium text-slate-400">You</span>
                         ) : confirmDeleteUserId === u.id ? (
