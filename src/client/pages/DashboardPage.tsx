@@ -31,7 +31,16 @@ export const DashboardPage: React.FC = () => {
   const canViewAdmissions = isAdmin || role === 'admission';
   const canViewAcademics = isAdmin || role === 'teacher';
 
-  const { stats, school, upcomingExams, recentInquiries, recentMessages, recentRuns, complianceSummary } = data;
+  const {
+    stats,
+    school,
+    upcomingExams,
+    recentInquiries,
+    recentMessages,
+    recentRuns,
+    complianceSummary,
+    pendingLeavesList,
+  } = data;
 
   const cards = [
     {
@@ -58,8 +67,8 @@ export const DashboardPage: React.FC = () => {
     {
       label: 'Pending Leaves',
       value: stats.pendingLeaves || 0,
-      sub: 'Awaiting review',
-      to: '/attendance',
+      sub: stats.pendingLeaves > 0 ? 'Tap to approve or decline' : 'Awaiting review',
+      to: '/attendance?tab=leaves',
       roles: ['teacher'],
     },
     {
@@ -310,6 +319,43 @@ export const DashboardPage: React.FC = () => {
                         {inq.applying_class || inq.inquiry_topic} · {inq.parent_whatsapp}
                       </div>
                     </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {canViewAcademics && (role === 'teacher' || (pendingLeavesList || []).length > 0) && (
+            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900">Pending Leave Requests</h2>
+                <Link to="/attendance?tab=leaves" className="text-xs font-semibold text-emerald-700 hover:underline">
+                  Review →
+                </Link>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {(pendingLeavesList || []).length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-400">No pending leave requests.</div>
+                ) : (
+                  pendingLeavesList.map((lv: any) => (
+                    <Link
+                      key={lv.id}
+                      to="/attendance?tab=leaves"
+                      className="block px-5 py-3 hover:bg-slate-50/70 transition"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900">
+                          {lv.student_name} · {lv.class_name} {lv.class_section}
+                        </span>
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
+                          {lv.from_date === lv.to_date ? lv.from_date : `${lv.from_date} → ${lv.to_date}`}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-1">
+                        {lv.reason}
+                        {lv.parent_name ? ` · ${lv.parent_name}` : ''}
+                      </div>
+                    </Link>
                   ))
                 )}
               </div>

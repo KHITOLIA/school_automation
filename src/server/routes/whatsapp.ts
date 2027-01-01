@@ -21,6 +21,7 @@ async function resolveSchoolIdForWebhook(opts: {
   slug?: string;
   metaPhoneNumberId?: string;
   twilioTo?: string;
+  senderPhone?: string;
 }): Promise<number | null> {
   if (opts.slug) {
     const s = await db.queryOne<{ id: number }>('SELECT id FROM schools WHERE slug = $1 AND is_active = TRUE', [
@@ -37,15 +38,56 @@ async function resolveSchoolIdForWebhook(opts: {
     );
     if (s) return s.school_id;
   }
+
+  let twilioMatchedSchoolIds: number[] = [];
   if (opts.twilioTo) {
     const normalized = normalizePhone(opts.twilioTo);
-    const s = await db.queryOne<{ school_id: number }>(
+    const res = await db.query<{ school_id: number }>(
       `SELECT ss.school_id FROM school_settings ss
        JOIN schools s ON s.id = ss.school_id
-       WHERE ss.twilio_whatsapp_number = $1 AND s.is_active = TRUE LIMIT 1`,
+       WHERE ss.twilio_whatsapp_number = $1 AND s.is_active = TRUE
+       ORDER BY ss.school_id ASC`,
       [normalized]
     );
-    if (s) return s.school_id;
+    twilioMatchedSchoolIds = res.rows.map((r) => r.school_id);
+    if (twilioMatchedSchoolIds.length === 1) {
+      return twilioMatchedSchoolIds[0];
+    }
+  }
+
+  if (opts.senderPhone) {
+    const normalizedSender = normalizePhone(opts.senderPhone);
+    const digits = normalizedSender.replace(/\D/g, '');
+    const last10 = digits.length >= 10 ? digits.slice(-10) : '';
+    const candidateRes = await db.query<{ school_id: number }>(
+      `SELECT s.school_id
+       FROM students s
+       JOIN schools sc ON sc.id = s.school_id
+       WHERE sc.is_active = TRUE AND s.status = 'active'
+         AND (
+           s.parent_whatsapp = $1
+           OR s.secondary_phone = $1
+           OR (
+             $2 <> '' AND (
+               RIGHT(REGEXP_REPLACE(COALESCE(s.parent_whatsapp, ''), '[^0-9]', '', 'g'), 10) = $2
+               OR RIGHT(REGEXP_REPLACE(COALESCE(s.secondary_phone, ''), '[^0-9]', '', 'g'), 10) = $2
+             )
+           )
+         )
+       ORDER BY s.id DESC`,
+      [normalizedSender, last10]
+    );
+    if (candidateRes.rows.length > 0) {
+      if (twilioMatchedSchoolIds.length > 0) {
+        const sharedMatch = candidateRes.rows.find((r) => twilioMatchedSchoolIds.includes(r.school_id));
+        if (sharedMatch) return sharedMatch.school_id;
+      }
+      return candidateRes.rows[0].school_id;
+    }
+  }
+
+  if (twilioMatchedSchoolIds.length > 0) {
+    return twilioMatchedSchoolIds[0];
   }
   const first = await db.queryOne<{ id: number }>('SELECT id FROM schools WHERE is_active = TRUE ORDER BY id ASC LIMIT 1');
   return first?.id ?? null;
@@ -99,9 +141,11 @@ router.post('/webhooks/whatsapp/:slug?', async (req, res) => {
       for (const entry of payload.entry) {
         for (const change of entry.changes || []) {
           const value = change.value || {};
+          const firstMessageFrom = Array.isArray(value.messages) ? value.messages[0]?.from : undefined;
           const schoolId = await resolveSchoolIdForWebhook({
             slug,
             metaPhoneNumberId: value.metadata?.phone_number_id,
+            senderPhone: firstMessageFrom ? String(firstMessageFrom) : undefined,
           });
           if (!schoolId) continue;
 
@@ -150,6 +194,7 @@ router.post('/webhooks/whatsapp/:slug?', async (req, res) => {
       const schoolId = await resolveSchoolIdForWebhook({
         slug,
         twilioTo: payload.To ? String(payload.To) : undefined,
+        senderPhone: String(payload.From),
       });
       if (!schoolId) {
         res.status(200).type('text/xml').send('<Response></Response>');
@@ -169,13 +214,18 @@ router.post('/webhooks/whatsapp/:slug?', async (req, res) => {
         providerMessageId: payload.MessageSid ? String(payload.MessageSid) : undefined,
       });
 
-      if (!canUseTwilioRest && botResult.outboundReplies.length > 0) {
+      const hasFailedRestReply = botResult.outboundReplies.some(
+        (m) => m.category !== 'admission_alert' && m.delivery_status === 'failed'
+      );
+      if ((!canUseTwilioRest || hasFailedRestReply) && botResult.outboundReplies.length > 0) {
         const xmlMessages = botResult.outboundReplies
-          .filter((m) => m.category !== 'admission_alert')
+          .filter((m) => m.category !== 'admission_alert' && (!canUseTwilioRest || m.delivery_status === 'failed'))
           .map((m) => `<Message>${escapeXml(m.body)}</Message>`)
           .join('');
-        res.status(200).type('text/xml').send(`<Response>${xmlMessages}</Response>`);
-        return;
+        if (xmlMessages) {
+          res.status(200).type('text/xml').send(`<Response>${xmlMessages}</Response>`);
+          return;
+        }
       }
 
       res.status(200).type('text/xml').send('<Response></Response>');
@@ -355,7 +405,12 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
   const canViewAdmissions = isAdmin || role === 'admission';
   const canViewFees = isAdmin || role === 'accounts';
   const canViewAcademics = isAdmin || role === 'teacher';
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 
   const [
     studentsCount,
@@ -368,6 +423,7 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
     recentRuns,
     pendingLeavesRow,
     complianceRes,
+    pendingLeavesListRes,
   ] = await Promise.all([
       role === 'teacher'
         ? db.queryOne<{ total: string }>(
@@ -481,6 +537,32 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
             [sid, todayStr]
           )
         : Promise.resolve({ rows: [] }),
+      role === 'teacher'
+        ? db.query(
+            `SELECT lr.id, lr.student_id, lr.from_date, lr.to_date, lr.reason, lr.parent_name, lr.parent_phone, lr.created_at,
+                    s.full_name AS student_name, c.name AS class_name, c.section AS class_section
+             FROM leave_requests lr
+             JOIN students s ON s.id = lr.student_id AND s.school_id = lr.school_id
+             JOIN classes c ON c.id = lr.class_id AND c.school_id = lr.school_id
+             JOIN teacher_classes tc ON tc.school_id = lr.school_id AND tc.class_id = lr.class_id AND tc.teacher_id = $2
+             WHERE lr.school_id = $1 AND lr.status = 'pending'
+             ORDER BY lr.created_at DESC, lr.id DESC
+             LIMIT 8`,
+            [sid, req.user!.id]
+          )
+        : isAdmin
+          ? db.query(
+              `SELECT lr.id, lr.student_id, lr.from_date, lr.to_date, lr.reason, lr.parent_name, lr.parent_phone, lr.created_at,
+                      s.full_name AS student_name, c.name AS class_name, c.section AS class_section
+               FROM leave_requests lr
+               JOIN students s ON s.id = lr.student_id AND s.school_id = lr.school_id
+               JOIN classes c ON c.id = lr.class_id AND c.school_id = lr.school_id
+               WHERE lr.school_id = $1 AND lr.status = 'pending'
+               ORDER BY lr.created_at DESC, lr.id DESC
+               LIMIT 8`,
+              [sid]
+            )
+          : Promise.resolve({ rows: [] }),
     ]);
 
   const school = await db.queryOne<{ school_name: string; whatsapp_provider: string; scheduler_enabled: boolean; slug: string }>(
@@ -510,6 +592,7 @@ router.get('/dashboard/overview', requireAuth, requireSchoolContext, async (req,
     recentMessages: recentMessages.rows,
     recentRuns: recentRuns.rows,
     complianceSummary: complianceRes.rows,
+    pendingLeavesList: pendingLeavesListRes.rows,
   });
 });
 

@@ -55,6 +55,7 @@ export interface SendWhatsAppParams {
   mediaName?: string | null;
   studentId?: number | null;
   forceSimulator?: boolean;
+  isInSessionReply?: boolean;
 }
 
 export interface WhatsAppMessageRow {
@@ -135,7 +136,7 @@ export async function sendWhatsAppMessage(params: SendWhatsAppParams): Promise<W
       const isImage = Boolean(params.mediaName && /\.(png|jpe?g|webp)$/i.test(params.mediaName));
 
       let payload: Record<string, unknown>;
-      const isProactiveBroadcast = !['admission_bot', 'manual_reply'].includes(params.category);
+      const isProactiveBroadcast = !params.isInSessionReply && !['admission_bot', 'manual_reply'].includes(params.category);
 
       if (waConfig.templateName && isProactiveBroadcast) {
         const compactBody = (absoluteMediaUrl ? `${params.body} | Link: ${absoluteMediaUrl}` : params.body)

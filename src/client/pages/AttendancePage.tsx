@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarCheck2, CheckCircle2, ClipboardCheck, Lock, MessageSquare, Plus, Send, XCircle } from 'lucide-react';
 import { api, formatDateTime, formatDispatchResult } from '../lib/api';
 
@@ -6,7 +7,10 @@ type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
 
 export const AttendancePage: React.FC = () => {
   const today = new Date().toISOString().slice(0, 10);
-  const [tab, setTab] = useState<'rollcall' | 'leaves'>('rollcall');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<'rollcall' | 'leaves'>(() =>
+    searchParams.get('tab') === 'leaves' ? 'leaves' : 'rollcall'
+  );
   const [classes, setClasses] = useState<any[]>([]);
   const [classId, setClassId] = useState('');
   const [date, setDate] = useState(today);
@@ -90,6 +94,12 @@ export const AttendancePage: React.FC = () => {
       setError(err?.message || 'Could not load leave requests');
     }
   };
+
+  useEffect(() => {
+    const requested = searchParams.get('tab');
+    if (requested === 'leaves') setTab('leaves');
+    else if (requested === 'rollcall' || requested === 'attendance') setTab('rollcall');
+  }, [searchParams]);
 
   useEffect(() => {
     loadBase();
@@ -212,7 +222,10 @@ export const AttendancePage: React.FC = () => {
 
         <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
           <button
-            onClick={() => setTab('rollcall')}
+            onClick={() => {
+              setTab('rollcall');
+              setSearchParams({}, { replace: true });
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
               tab === 'rollcall' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -220,7 +233,11 @@ export const AttendancePage: React.FC = () => {
             <ClipboardCheck className="w-3.5 h-3.5" /> Daily Roll Call
           </button>
           <button
-            onClick={() => setTab('leaves')}
+            onClick={() => {
+              setTab('leaves');
+              setSearchParams({ tab: 'leaves' }, { replace: true });
+              loadLeaves(leaveFilter);
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
               tab === 'leaves' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
