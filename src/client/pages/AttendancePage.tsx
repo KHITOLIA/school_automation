@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarCheck2, CheckCircle2, ClipboardCheck, Clock, Lock, Plus, Send, XCircle } from 'lucide-react';
 import { api, formatDateTime, formatDispatchResult, getStoredUser } from '../lib/api';
 import { StatusNotice } from '../components/StatusNotice';
@@ -15,7 +16,10 @@ const STATUS_STYLES: Record<AttendanceStatus, string> = {
 export const AttendancePage: React.FC = () => {
   const user = getStoredUser();
   const isTeacher = user?.role === 'teacher';
-  const [tab, setTab] = useState<'attendance' | 'leaves'>('attendance');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<'attendance' | 'leaves'>(() =>
+    searchParams.get('tab') === 'leaves' ? 'leaves' : 'attendance'
+  );
 
   const [classes, setClasses] = useState<any[]>([]);
   const [classId, setClassId] = useState('');
@@ -90,6 +94,13 @@ export const AttendancePage: React.FC = () => {
   useEffect(() => {
     loadClasses();
   }, []);
+
+  useEffect(() => {
+    const requested = searchParams.get('tab');
+    if (requested === 'leaves' || requested === 'attendance') {
+      setTab(requested);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (classId) loadAttendance(classId, date);
@@ -212,7 +223,10 @@ export const AttendancePage: React.FC = () => {
         <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1">
           <button
             type="button"
-            onClick={() => setTab('attendance')}
+            onClick={() => {
+              setTab('attendance');
+              setSearchParams({}, { replace: true });
+            }}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
               tab === 'attendance' ? 'bg-slate-900 text-white' : 'text-slate-600'
             }`}
@@ -221,7 +235,11 @@ export const AttendancePage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setTab('leaves')}
+            onClick={() => {
+              setTab('leaves');
+              setSearchParams({ tab: 'leaves' }, { replace: true });
+              loadLeaves();
+            }}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
               tab === 'leaves' ? 'bg-slate-900 text-white' : 'text-slate-600'
             }`}

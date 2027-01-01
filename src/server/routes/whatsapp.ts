@@ -95,14 +95,20 @@ router.post('/webhooks/whatsapp', async (req, res) => {
         providerMessageId: payload.MessageSid ? String(payload.MessageSid) : undefined,
       });
 
-      // If Twilio REST API wasn't configured/active yet, reply directly via TwiML so parent still receives the bot reply!
-      if (!canUseTwilioRest && botResult.outboundReplies.length > 0) {
+      // If Twilio REST API wasn't configured/active yet, or if REST dispatch failed (e.g. template mismatch/timeout),
+      // fall back to TwiML so the parent still receives the in-session bot reply immediately!
+      const hasFailedRestReply = botResult.outboundReplies.some(
+        (m) => m.category !== 'admission_alert' && m.delivery_status === 'failed'
+      );
+      if ((!canUseTwilioRest || hasFailedRestReply) && botResult.outboundReplies.length > 0) {
         const xmlMessages = botResult.outboundReplies
-          .filter((m) => m.category !== 'admission_alert')
+          .filter((m) => m.category !== 'admission_alert' && (!canUseTwilioRest || m.delivery_status === 'failed'))
           .map((m) => `<Message>${escapeXml(m.body)}</Message>`)
           .join('');
-        res.status(200).type('text/xml').send(`<Response>${xmlMessages}</Response>`);
-        return;
+        if (xmlMessages) {
+          res.status(200).type('text/xml').send(`<Response>${xmlMessages}</Response>`);
+          return;
+        }
       }
 
       res.status(200).type('text/xml').send('<Response></Response>');
@@ -312,7 +318,12 @@ router.get('/dashboard/overview', requireAuth, async (req, res) => {
   const canViewAdmissions = isAdmin || role === 'admission';
   const canViewFees = isAdmin || role === 'accounts';
   const canViewAcademics = isAdmin || role === 'teacher';
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 
   const [
     studentsCount,
@@ -325,6 +336,7 @@ router.get('/dashboard/overview', requireAuth, async (req, res) => {
     recentRuns,
     pendingLeavesRow,
     complianceRes,
+    pendingLeavesListRes,
   ] = await Promise.all([
     role === 'teacher'
       ? db.queryOne<{ total: string }>(
@@ -427,6 +439,31 @@ router.get('/dashboard/overview', requireAuth, async (req, res) => {
           [todayStr]
         )
       : Promise.resolve({ rows: [] }),
+    role === 'teacher'
+      ? db.query(
+          `SELECT lr.id, lr.student_id, lr.from_date, lr.to_date, lr.reason, lr.parent_name, lr.parent_phone, lr.created_at,
+                  s.full_name AS student_name, c.name AS class_name, c.section AS class_section
+           FROM leave_requests lr
+           JOIN students s ON s.id = lr.student_id
+           JOIN classes c ON c.id = lr.class_id
+           JOIN teacher_classes tc ON tc.class_id = lr.class_id AND tc.teacher_id = $1
+           WHERE lr.status = 'pending'
+           ORDER BY lr.created_at DESC, lr.id DESC
+           LIMIT 8`,
+          [req.user!.id]
+        )
+      : isAdmin
+        ? db.query(
+            `SELECT lr.id, lr.student_id, lr.from_date, lr.to_date, lr.reason, lr.parent_name, lr.parent_phone, lr.created_at,
+                    s.full_name AS student_name, c.name AS class_name, c.section AS class_section
+             FROM leave_requests lr
+             JOIN students s ON s.id = lr.student_id
+             JOIN classes c ON c.id = lr.class_id
+             WHERE lr.status = 'pending'
+             ORDER BY lr.created_at DESC, lr.id DESC
+             LIMIT 8`
+          )
+        : Promise.resolve({ rows: [] }),
   ]);
 
   const school = await db.queryOne<{ school_name: string; whatsapp_provider: string; scheduler_enabled: boolean }>(
@@ -454,6 +491,7 @@ router.get('/dashboard/overview', requireAuth, async (req, res) => {
     recentMessages: recentMessages.rows,
     recentRuns: recentRuns.rows,
     complianceSummary: complianceRes.rows,
+    pendingLeavesList: pendingLeavesListRes.rows,
   });
 });
 
