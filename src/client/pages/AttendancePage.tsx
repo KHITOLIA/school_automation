@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarCheck2, CheckCircle2, ClipboardCheck, Lock, MessageSquare, Plus, Send, XCircle } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, ClipboardCheck, Lock, Mail, MessageSquare, Plus, RefreshCw, Send, XCircle } from 'lucide-react';
 import { api, formatDateTime, formatDispatchResult } from '../lib/api';
 
 type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
@@ -8,9 +8,10 @@ type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
 export const AttendancePage: React.FC = () => {
   const today = new Date().toISOString().slice(0, 10);
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<'rollcall' | 'leaves'>(() =>
-    searchParams.get('tab') === 'leaves' ? 'leaves' : 'rollcall'
-  );
+  const [tab, setTab] = useState<'rollcall' | 'leaves' | 'messages'>(() => {
+    const t = searchParams.get('tab');
+    return t === 'leaves' || t === 'messages' ? t : 'rollcall';
+  });
   const [classes, setClasses] = useState<any[]>([]);
   const [classId, setClassId] = useState('');
   const [date, setDate] = useState(today);
@@ -32,6 +33,12 @@ export const AttendancePage: React.FC = () => {
     reason: '',
   });
   const [reviewingId, setReviewingId] = useState<number | null>(null);
+
+  const [parentThreads, setParentThreads] = useState<any[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,15 +102,40 @@ export const AttendancePage: React.FC = () => {
     }
   };
 
+  const loadParentThreads = async () => {
+    setLoadingMessages(true);
+    try {
+      const res = await api.get('/api/teacher/parent-messages');
+      const list = res.threads || [];
+      setParentThreads(list);
+      setSelectedStudentId((prev) => {
+        if (prev && list.some((t: any) => t.studentId === prev)) return prev;
+        return list.length ? list[0].studentId : null;
+      });
+    } catch (err: any) {
+      setError(err?.message || 'Could not load parent messages');
+    } finally {
+      setLoadingMessages(false);
+    }
+  };
+
   useEffect(() => {
     const requested = searchParams.get('tab');
     if (requested === 'leaves') setTab('leaves');
+    else if (requested === 'messages') setTab('messages');
     else if (requested === 'rollcall' || requested === 'attendance') setTab('rollcall');
   }, [searchParams]);
 
   useEffect(() => {
     loadBase();
+    loadParentThreads();
   }, []);
+
+  useEffect(() => {
+    if (tab === 'messages') {
+      loadParentThreads();
+    }
+  }, [tab]);
 
   useEffect(() => {
     if (classId && date) {
@@ -220,7 +252,7 @@ export const AttendancePage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
+        <div className="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
           <button
             onClick={() => {
               setTab('rollcall');
@@ -246,6 +278,23 @@ export const AttendancePage: React.FC = () => {
             {pendingLeavesCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px]">
                 {pendingLeavesCount}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => {
+              setTab('messages');
+              setSearchParams({ tab: 'messages' }, { replace: true });
+              loadParentThreads();
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
+              tab === 'messages' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Mail className="w-3.5 h-3.5" /> Parent Messages
+            {parentThreads.filter((t) => t.latestDirection === 'inbound' && t.latestCategory === 'teacher_note').length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px]">
+                {parentThreads.filter((t) => t.latestDirection === 'inbound' && t.latestCategory === 'teacher_note').length}
               </span>
             )}
           </button>
@@ -433,7 +482,7 @@ export const AttendancePage: React.FC = () => {
             )}
           </div>
         </div>
-      ) : (
+      ) : tab === 'leaves' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-1.5">
@@ -592,6 +641,176 @@ export const AttendancePage: React.FC = () => {
             )}
           </div>
         </div>
+      ) : (
+        (() => {
+          const selectedThread = parentThreads.find((t) => t.studentId === selectedStudentId) || null;
+          const handleSendParentReply = async (e: React.FormEvent) => {
+            e.preventDefault();
+            if (!selectedThread || !replyText.trim()) return;
+            setSendingReply(true);
+            try {
+              const res = await api.post(`/api/teacher/parent-messages/${selectedThread.studentId}/reply`, {
+                text: replyText.trim(),
+              });
+              setReplyText('');
+              const outcome = formatDispatchResult(
+                res,
+                `WhatsApp reply sent to ${selectedThread.parentName || selectedThread.parentWhatsapp}`
+              );
+              if (outcome.ok) notify(outcome.message);
+              else setError(outcome.message);
+              await loadParentThreads();
+            } catch (err: any) {
+              setError(err?.message || 'Could not send WhatsApp reply');
+            } finally {
+              setSendingReply(false);
+            }
+          };
+
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col max-h-[600px]">
+                <div className="p-3.5 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">Class Parents ({parentThreads.length})</div>
+                    <div className="text-[11px] text-slate-500">Scoped strictly to your assigned classes</div>
+                  </div>
+                  <button
+                    onClick={loadParentThreads}
+                    disabled={loadingMessages}
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                    title="Refresh parent messages"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingMessages ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+
+                <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
+                  {parentThreads.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-500">
+                      No active students found in your assigned classes yet.
+                    </div>
+                  ) : (
+                    parentThreads.map((t) => {
+                      const active = selectedThread?.studentId === t.studentId;
+                      const lastMsg = t.messages?.[t.messages.length - 1];
+                      return (
+                        <button
+                          key={t.studentId}
+                          type="button"
+                          onClick={() => setSelectedStudentId(t.studentId)}
+                          className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
+                            active ? 'bg-slate-100' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold text-slate-900">
+                                {t.fullName}
+                                <span className="ml-1.5 text-[10px] font-semibold text-slate-500">
+                                  ({t.className} {t.classSection})
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {t.parentName} · {t.parentWhatsapp}
+                              </div>
+                            </div>
+                            {t.latestDirection === 'inbound' && t.latestCategory === 'teacher_note' && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold shrink-0">
+                                Parent Note
+                              </span>
+                            )}
+                          </div>
+                          {lastMsg && (
+                            <div className="mt-1.5 text-[11px] text-slate-600 line-clamp-2">
+                              {lastMsg.direction === 'outbound' ? 'You/Bot: ' : 'Parent: '}
+                              {lastMsg.body}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col max-h-[600px]">
+                {!selectedThread ? (
+                  <div className="p-10 text-center text-xs text-slate-500 flex-1 flex items-center justify-center">
+                    Select a student from the left to view parent messages and reply on WhatsApp.
+                  </div>
+                ) : (
+                  <>
+                    <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-slate-900">
+                          {selectedThread.fullName} · {selectedThread.className} {selectedThread.classSection}
+                          {selectedThread.rollNo ? ` (Roll ${selectedThread.rollNo})` : ''}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          Parent: {selectedThread.parentName} · WhatsApp: {selectedThread.parentWhatsapp}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50">
+                      {!selectedThread.messages?.length ? (
+                        <div className="text-center text-xs text-slate-500 py-8">
+                          No class-teacher messages yet for {selectedThread.fullName}. Send a WhatsApp note below.
+                        </div>
+                      ) : (
+                        selectedThread.messages.map((m: any) => {
+                          const isOutbound = m.direction === 'outbound';
+                          return (
+                            <div key={m.id} className={`flex ${isOutbound ? 'justify-end' : 'justify-start'}`}>
+                              <div
+                                className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs shadow-xs ${
+                                  isOutbound
+                                    ? 'bg-slate-900 text-white'
+                                    : 'bg-white border border-slate-200 text-slate-900'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 mb-1 text-[10px] opacity-75">
+                                  <span className="font-semibold capitalize">
+                                    {m.category?.replace('_', ' ') || (isOutbound ? 'Outbound' : 'Parent')}
+                                  </span>
+                                  <span>· {formatDateTime(m.created_at)}</span>
+                                </div>
+                                <div className="whitespace-pre-wrap leading-relaxed">{m.body}</div>
+                                {m.delivery_status === 'failed' && m.error_message && (
+                                  <div className="mt-1 text-[10px] text-rose-300">
+                                    Delivery failed: {m.error_message}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <form onSubmit={handleSendParentReply} className="p-3.5 border-t border-slate-100 flex gap-2">
+                      <input
+                        type="text"
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder={`Reply to ${selectedThread.parentName || 'parent'} on WhatsApp (e.g., homework note, PTM update)...`}
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sendingReply || !replyText.trim()}
+                        className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Send className="w-3.5 h-3.5" /> {sendingReply ? 'Sending...' : 'Send Reply'}
+                      </button>
+                    </form>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })()
       )}
     </div>
   );
