@@ -295,7 +295,11 @@ export interface DispatchBatchSummary {
   warning: string | null;
 }
 
-export function summarizeDispatches(messages: WhatsAppMessageRow[], provider: string): DispatchBatchSummary {
+export function summarizeDispatches(
+  messages: WhatsAppMessageRow[],
+  provider: string,
+  emptyWarning?: string
+): DispatchBatchSummary {
   const sentCount = messages.filter((m) => m.delivery_status === 'sent' && m.provider !== 'simulator').length;
   const simulatorCount = messages.filter((m) => m.provider === 'simulator').length;
   const failed = messages.filter((m) => m.delivery_status === 'failed');
@@ -305,7 +309,9 @@ export function summarizeDispatches(messages: WhatsAppMessageRow[], provider: st
   }));
 
   let warning: string | null = null;
-  if (failed.length > 0 && sentCount === 0) {
+  if (messages.length === 0) {
+    warning = emptyWarning || null;
+  } else if (failed.length > 0 && sentCount === 0) {
     warning = `WhatsApp delivery FAILED for ${failed.length} parent(s): ${errors[0].error}`;
   } else if (failed.length > 0) {
     warning = `${sentCount} sent, ${failed.length} FAILED (${errors[0].error})`;

@@ -223,7 +223,10 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), requireSchool
 
 router.post('/fees/:id/remind', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
   const ok = await dispatchFeeReminder(req.schoolId!, Number(req.params.id));
-  res.json({ ok });
+  res.json({
+    ok,
+    warning: ok ? null : 'This invoice has ₹0 balance due (already paid), so no reminder was sent.',
+  });
 });
 
 router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), requireSchoolContext, async (req, res) => {
@@ -238,7 +241,14 @@ router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), requir
   for (const row of dueInvoices.rows) {
     if (await dispatchFeeReminder(req.schoolId!, row.id)) sentCount++;
   }
-  res.json({ ok: true, sentCount });
+  res.json({
+    ok: true,
+    sentCount,
+    warning:
+      sentCount === 0
+        ? 'No unpaid or due fee invoices found for active students across any class, so no reminders were sent.'
+        : null,
+  });
 });
 
 router.get('/public/receipt/:token', async (req, res) => {

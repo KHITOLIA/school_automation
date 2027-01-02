@@ -18,6 +18,7 @@ export const FeesPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [showCreate, setShowCreate] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     mode: 'single',
@@ -53,6 +54,7 @@ export const FeesPage: React.FC = () => {
   }, [statusFilter]);
 
   const notify = (msg: string) => {
+    setError(null);
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
@@ -83,14 +85,18 @@ export const FeesPage: React.FC = () => {
   };
 
   const handleRemindOne = async (inv: any) => {
-    await api.post(`/api/fees/${inv.id}/remind`);
-    notify(`Fee reminder sent to ${inv.parent_name} on WhatsApp!`);
+    setError(null);
+    const res = await api.post(`/api/fees/${inv.id}/remind`);
+    if (res?.warning) setError(res.warning);
+    else notify(`Fee reminder sent to ${inv.parent_name} on WhatsApp!`);
     load();
   };
 
   const handleRemindAll = async () => {
+    setError(null);
     const res = await api.post('/api/fees/remind-all-due');
-    notify(`Dispatched ${res.sentCount} automatic fee reminders on WhatsApp!`);
+    if (res?.warning) setError(res.warning);
+    else notify(`Dispatched ${res.sentCount} automatic fee reminders on WhatsApp!`);
     load();
   };
 
@@ -118,6 +124,8 @@ export const FeesPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {error && <StatusNotice variant="error">{error}</StatusNotice>}
 
       {toast && <StatusNotice variant="success">{toast}</StatusNotice>}
 
