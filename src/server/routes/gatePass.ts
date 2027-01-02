@@ -167,7 +167,11 @@ router.post('/gate-passes', requireAuth, requireRole('teacher', 'admission'), as
         created.parent_notified = true;
       }
 
-      const summary = summarizeDispatches(messages, waConfig.provider);
+      const summary = summarizeDispatches(
+        messages,
+        waConfig.provider,
+        'No parent or guardian WhatsApp number was available for this gate pass.'
+      );
       res.status(201).json({ gatePass: created, ...summary });
       return;
     }

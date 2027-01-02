@@ -67,7 +67,11 @@ async function dispatchHomeworkWhatsApp(hw: {
     messages.push(msg);
   }
 
-  const summary = summarizeDispatches(messages, waConfig.provider);
+  const summary = summarizeDispatches(
+    messages,
+    waConfig.provider,
+    'No active students found in the selected class yet, so no parent WhatsApp messages were sent.'
+  );
   if (summary.sentCount > 0) {
     await db.query('UPDATE homework SET sent_count = sent_count + $1 WHERE id = $2', [summary.sentCount, hw.id]);
   }

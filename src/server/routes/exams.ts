@@ -52,7 +52,11 @@ async function dispatchExamReminder(examId: number): Promise<DispatchBatchSummar
       })
     );
   }
-  return summarizeDispatches(messages, waConfig.provider);
+  return summarizeDispatches(
+    messages,
+    waConfig.provider,
+    'No active students found in the selected class yet, so no parent WhatsApp messages were sent.'
+  );
 }
 
 async function dispatchMaterialWhatsApp(materialId: number): Promise<DispatchBatchSummary> {
@@ -107,7 +111,11 @@ async function dispatchMaterialWhatsApp(materialId: number): Promise<DispatchBat
     );
   }
 
-  const summary = summarizeDispatches(messages, waConfig.provider);
+  const summary = summarizeDispatches(
+    messages,
+    waConfig.provider,
+    'No active students found in the selected class yet, so no parent WhatsApp messages were sent.'
+  );
   if (summary.sentCount > 0) {
     await db.query('UPDATE study_materials SET shared_count = shared_count + $1 WHERE id = $2', [summary.sentCount, m.id]);
   }

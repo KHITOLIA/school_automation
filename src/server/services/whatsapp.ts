@@ -94,7 +94,11 @@ export function isRealWhatsAppDispatch(msg: Pick<WhatsAppMessageRow, 'provider' 
   return msg.delivery_status !== 'failed' && msg.provider !== 'simulator';
 }
 
-export function summarizeDispatches(messages: WhatsAppMessageRow[], configuredProvider: string): DispatchBatchSummary {
+export function summarizeDispatches(
+  messages: WhatsAppMessageRow[],
+  configuredProvider: string,
+  emptyWarning?: string
+): DispatchBatchSummary {
   const attempted = messages.length;
   const failed = messages.filter((m) => m.delivery_status === 'failed');
   const simulated = messages.filter((m) => m.delivery_status !== 'failed' && m.provider === 'simulator');
@@ -103,7 +107,9 @@ export function summarizeDispatches(messages: WhatsAppMessageRow[], configuredPr
 
   let warning: string | null = null;
   if (attempted === 0) {
-    warning = 'No active students found in this class yet, so no parent WhatsApp messages were sent.';
+    warning =
+      emptyWarning ||
+      'No active student WhatsApp recipients matched this action, so no parent WhatsApp messages were sent.';
   } else if (failed.length > 0) {
     warning = `${failed.length} of ${attempted} WhatsApp message(s) FAILED: ${errors[0]}`;
   } else if (simulated.length > 0 && sent.length === 0) {

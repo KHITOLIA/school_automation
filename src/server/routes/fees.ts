@@ -155,7 +155,15 @@ router.post('/fees', requireAuth, requireRole('accounts'), async (req, res) => {
       }
     }
     const waConfig = await getWhatsAppConfig();
-    const summary = d.sendReminderNow ? summarizeDispatches(sentMessages, waConfig.provider) : null;
+    const summary = d.sendReminderNow
+      ? summarizeDispatches(
+          sentMessages,
+          waConfig.provider,
+          d.mode === 'class'
+            ? 'No active students found in the selected class to generate fee invoices or reminders.'
+            : 'No fee reminder was sent (invoice balance may be ₹0 or student inactive).'
+        )
+      : null;
 
     res.status(201).json({
       createdCount: createdIds.length,
@@ -228,7 +236,11 @@ router.post('/fees/:id/pay', requireAuth, requireRole('accounts'), async (req, r
 router.post('/fees/:id/remind', requireAuth, requireRole('accounts'), async (req, res) => {
   const msg = await dispatchFeeReminder(Number(req.params.id));
   const waConfig = await getWhatsAppConfig();
-  const summary = summarizeDispatches(msg ? [msg] : [], waConfig.provider);
+  const summary = summarizeDispatches(
+    msg ? [msg] : [],
+    waConfig.provider,
+    'This invoice has ₹0 balance due (already paid), so no reminder was sent.'
+  );
   res.json({ ok: summary.failedCount === 0, ...summary });
 });
 
@@ -245,7 +257,11 @@ router.post('/fees/remind-all-due', requireAuth, requireRole('accounts'), async 
     if (msg) msgs.push(msg);
   }
   const waConfig = await getWhatsAppConfig();
-  const summary = summarizeDispatches(msgs, waConfig.provider);
+  const summary = summarizeDispatches(
+    msgs,
+    waConfig.provider,
+    'No unpaid or due fee invoices found for active students across any class, so no reminders were sent.'
+  );
   res.json({ ok: summary.failedCount === 0, ...summary });
 });
 

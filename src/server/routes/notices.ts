@@ -16,7 +16,7 @@ const router = Router();
 async function dispatchNoticeWhatsApp(noticeId: number): Promise<DispatchBatchSummary> {
   const waConfig = await getWhatsAppConfig();
   const notice = await db.queryOne<any>('SELECT * FROM notices_diary WHERE id = $1', [noticeId]);
-  if (!notice) return summarizeDispatches([], waConfig.provider);
+  if (!notice) return summarizeDispatches([], waConfig.provider, 'Notice not found.');
 
   const settings = await db.queryOne<{ school_name: string }>('SELECT school_name FROM school_settings WHERE id = 1');
   const students =
@@ -74,7 +74,13 @@ async function dispatchNoticeWhatsApp(noticeId: number): Promise<DispatchBatchSu
     );
   }
 
-  const summary = summarizeDispatches(messages, waConfig.provider);
+  const summary = summarizeDispatches(
+    messages,
+    waConfig.provider,
+    notice.target_type === 'class'
+      ? 'No active students found in the selected class yet, so no parent WhatsApp messages were sent.'
+      : 'No active students found in the directory yet, so no parent WhatsApp messages were sent.'
+  );
   await db.query(
     `UPDATE notices_diary SET status = 'sent', sent_at = NOW(), sent_count = sent_count + $1 WHERE id = $2`,
     [summary.sentCount, noticeId]
