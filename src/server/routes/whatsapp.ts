@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { db } from '../db/client.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { canAccessStudent, isTeacherScoped, requireAuth, requireRole } from '../middleware/auth.js';
 import { handleIncomingWhatsAppMessage } from '../services/botEngine.js';
 import { runAutomatedJobs } from '../services/scheduler.js';
-import { formatTwilioError, getWhatsAppConfig, normalizePhone, sendWhatsAppMessage } from '../services/whatsapp.js';
+import { formatTwilioError, getWhatsAppConfig, normalizePhone, sendWhatsAppMessage, summarizeDispatches } from '../services/whatsapp.js';
 
 const router = Router();
 
@@ -241,6 +241,119 @@ router.post('/whatsapp/threads/:phone/toggle-bot', requireAuth, requireRole('adm
     [phone, paused]
   );
   res.json({ ok: true, botPaused: paused });
+});
+
+router.get('/teacher/parent-messages', requireAuth, requireRole('teacher'), async (req, res) => {
+  const teacherScoped = isTeacherScoped(req);
+  const studentsRes = await db.query<{
+    id: number;
+    full_name: string;
+    roll_no: string | null;
+    parent_name: string;
+    parent_whatsapp: string;
+    class_id: number;
+    class_name: string;
+    class_section: string;
+  }>(
+    `SELECT s.id, s.full_name, s.roll_no, s.parent_name, s.parent_whatsapp,
+            s.class_id, c.name AS class_name, c.section AS class_section
+     FROM students s
+     JOIN classes c ON c.id = s.class_id
+     ${teacherScoped ? 'JOIN teacher_classes tc ON tc.class_id = s.class_id AND tc.teacher_id = $1' : ''}
+     WHERE s.status = 'active'
+     ORDER BY c.display_order ASC, s.full_name ASC`,
+    teacherScoped ? [req.user!.id] : []
+  );
+
+  if (studentsRes.rows.length === 0) {
+    res.json({ threads: [] });
+    return;
+  }
+
+  const studentIds = studentsRes.rows.map((s) => s.id);
+  const msgsRes = await db.query(
+    `SELECT id, student_id, phone, direction, category, body, delivery_status, error_message, created_at
+     FROM whatsapp_messages
+     WHERE student_id = ANY($1::int[])
+       AND category IN ('teacher_note', 'chat', 'leave_request', 'attendance', 'manual_reply')
+     ORDER BY created_at ASC, id ASC`,
+    [studentIds]
+  );
+
+  const byStudent = new Map<number, any[]>();
+  for (const m of msgsRes.rows) {
+    if (!m.student_id) continue;
+    const list = byStudent.get(m.student_id) || [];
+    list.push(m);
+    byStudent.set(m.student_id, list);
+  }
+
+  const threads = studentsRes.rows
+    .map((s) => {
+      const msgs = byStudent.get(s.id) || [];
+      const latest = msgs[msgs.length - 1] || null;
+      return {
+        studentId: s.id,
+        fullName: s.full_name,
+        rollNo: s.roll_no,
+        className: s.class_name,
+        classSection: s.class_section,
+        parentName: s.parent_name,
+        parentWhatsapp: s.parent_whatsapp,
+        latestAt: latest?.created_at || null,
+        latestCategory: latest?.category || null,
+        latestDirection: latest?.direction || null,
+        messages: msgs.slice(-25),
+      };
+    })
+    .sort((a, b) => {
+      if (a.latestAt && b.latestAt) return new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime();
+      if (a.latestAt) return -1;
+      if (b.latestAt) return 1;
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+  res.json({ threads });
+});
+
+router.post('/teacher/parent-messages/:studentId/reply', requireAuth, requireRole('teacher'), async (req, res) => {
+  const studentId = Number(req.params.studentId);
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    res.status(400).json({ error: 'Valid student ID is required' });
+    return;
+  }
+  if (!(await canAccessStudent(req, studentId))) {
+    res.status(403).json({ error: 'You can only message parents of students in your assigned classes.' });
+    return;
+  }
+  const text = String(req.body.text || '').trim();
+  if (!text) {
+    res.status(400).json({ error: 'Message text is required' });
+    return;
+  }
+
+  const student = await db.queryOne<{
+    id: number;
+    full_name: string;
+    parent_name: string;
+    parent_whatsapp: string;
+  }>(`SELECT id, full_name, parent_name, parent_whatsapp FROM students WHERE id = $1 AND status = 'active'`, [studentId]);
+  if (!student) {
+    res.status(404).json({ error: 'Active student not found' });
+    return;
+  }
+
+  const waConfig = await getWhatsAppConfig();
+  const msg = await sendWhatsAppMessage({
+    phone: student.parent_whatsapp,
+    contactName: student.parent_name,
+    category: 'manual_reply',
+    body: `👩‍🏫 *Message from ${req.user!.name} (Class Teacher — ${student.full_name})*\n\n${text}`,
+    studentId: student.id,
+    isInSessionReply: true,
+  });
+  const summary = summarizeDispatches([msg], waConfig.provider);
+  res.status(201).json({ message: msg, ...summary });
 });
 
 router.get('/whatsapp/status', requireAuth, async (_req, res) => {

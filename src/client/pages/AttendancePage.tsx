@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarCheck2, CheckCircle2, ClipboardCheck, Clock, Lock, Plus, Send, XCircle } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, ClipboardCheck, Clock, Lock, MessageSquare, Plus, Send, XCircle } from 'lucide-react';
 import { api, formatDateTime, formatDispatchResult, getStoredUser } from '../lib/api';
 import { StatusNotice } from '../components/StatusNotice';
 
@@ -17,9 +17,11 @@ export const AttendancePage: React.FC = () => {
   const user = getStoredUser();
   const isTeacher = user?.role === 'teacher';
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<'attendance' | 'leaves'>(() =>
-    searchParams.get('tab') === 'leaves' ? 'leaves' : 'attendance'
-  );
+  const [tab, setTab] = useState<'attendance' | 'leaves' | 'messages'>(() => {
+    const requested = searchParams.get('tab');
+    if (requested === 'leaves' || requested === 'messages') return requested;
+    return 'attendance';
+  });
 
   const [classes, setClasses] = useState<any[]>([]);
   const [classId, setClassId] = useState('');
@@ -28,6 +30,10 @@ export const AttendancePage: React.FC = () => {
   const [studentsForLeave, setStudentsForLeave] = useState<any[]>([]);
   const [leaves, setLeaves] = useState<any[]>([]);
   const [leaveFilter, setLeaveFilter] = useState('all');
+  const [parentThreads, setParentThreads] = useState<any[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
   const [notifyAbsentees, setNotifyAbsentees] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadingSheet, setLoadingSheet] = useState(false);
@@ -91,13 +97,25 @@ export const AttendancePage: React.FC = () => {
     }
   };
 
+  const loadParentThreads = async () => {
+    try {
+      const res = await api.get('/api/teacher/parent-messages');
+      const list = res.threads || [];
+      setParentThreads(list);
+      setSelectedStudentId((prev) => (prev && list.some((t: any) => t.studentId === prev) ? prev : list[0]?.studentId ?? null));
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load parent conversations.');
+    }
+  };
+
   useEffect(() => {
     loadClasses();
+    loadParentThreads();
   }, []);
 
   useEffect(() => {
     const requested = searchParams.get('tab');
-    if (requested === 'leaves' || requested === 'attendance') {
+    if (requested === 'leaves' || requested === 'attendance' || requested === 'messages') {
       setTab(requested);
     }
   }, [searchParams]);
@@ -250,6 +268,20 @@ export const AttendancePage: React.FC = () => {
                 {pendingLeavesCount}
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('messages');
+              setSearchParams({ tab: 'messages' }, { replace: true });
+              loadParentThreads();
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              tab === 'messages' ? 'bg-slate-900 text-white' : 'text-slate-600'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>Parent Messages</span>
           </button>
         </div>
       </div>
@@ -426,7 +458,7 @@ export const AttendancePage: React.FC = () => {
             )}
           </div>
         </div>
-      ) : (
+      ) : tab === 'leaves' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
@@ -575,6 +607,151 @@ export const AttendancePage: React.FC = () => {
                 </div>
               ))
             )}
+          </div>
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900">Class Parents ({parentThreads.length})</span>
+              <button
+                type="button"
+                onClick={loadParentThreads}
+                className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
+            <div className="divide-y divide-slate-100 max-h-[480px] overflow-y-auto">
+              {parentThreads.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">No active students in your assigned classes yet.</div>
+              ) : (
+                parentThreads.map((t) => {
+                  const lastMsg = t.messages?.[t.messages.length - 1];
+                  return (
+                    <button
+                      key={t.studentId}
+                      type="button"
+                      onClick={() => setSelectedStudentId(t.studentId)}
+                      className={`w-full text-left px-4 py-3 transition cursor-pointer ${
+                        selectedStudentId === t.studentId ? 'bg-slate-100' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 truncate">{t.fullName}</span>
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 shrink-0">
+                          {t.className} {t.classSection}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {t.parentName} · {t.parentWhatsapp}
+                      </div>
+                      {lastMsg && (
+                        <div className="text-[11px] text-slate-600 mt-1 line-clamp-1">
+                          {lastMsg.direction === 'inbound' ? 'Parent: ' : 'You/Bot: '}
+                          {lastMsg.body}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 overflow-hidden flex flex-col min-h-[440px]">
+            {(() => {
+              const active = parentThreads.find((t) => t.studentId === selectedStudentId);
+              if (!active) {
+                return (
+                  <div className="flex-1 flex items-center justify-center text-xs text-slate-400 p-8">
+                    Select a student to view or send WhatsApp messages to their parent.
+                  </div>
+                );
+              }
+              return (
+                <>
+                  <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-slate-900">
+                        {active.fullName} ({active.className} {active.classSection})
+                        {active.rollNo ? ` · Roll #${active.rollNo}` : ''}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Parent: {active.parentName} · {active.parentWhatsapp}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex-1 p-4 space-y-2.5 max-h-[340px] overflow-y-auto bg-slate-50/60">
+                    {active.messages.length === 0 ? (
+                      <div className="text-center py-10 text-xs text-slate-400">
+                        No parent notes yet. Send a message below to reach {active.parentName} directly on WhatsApp.
+                      </div>
+                    ) : (
+                      active.messages.map((m: any) => (
+                        <div
+                          key={m.id}
+                          className={`max-w-[82%] rounded-xl px-3.5 py-2.5 text-xs border ${
+                            m.direction === 'inbound'
+                              ? 'bg-white border-slate-200 text-slate-900 mr-auto'
+                              : 'bg-emerald-50 border-emerald-200 text-slate-900 ml-auto'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3 mb-1 text-[10px] text-slate-500">
+                            <span className="font-semibold uppercase">
+                              {m.direction === 'inbound' ? active.parentName : m.category.replace('_', ' ')}
+                            </span>
+                            <span>{formatDateTime(m.created_at)}</span>
+                          </div>
+                          <div className="whitespace-pre-line">{m.body}</div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!replyText.trim() || sendingReply) return;
+                      setError(null);
+                      setSendingReply(true);
+                      try {
+                        const res = await api.post(`/api/teacher/parent-messages/${active.studentId}/reply`, {
+                          text: replyText.trim(),
+                        });
+                        setReplyText('');
+                        const outcome = formatDispatchResult(
+                          res,
+                          `WhatsApp message sent to ${active.parentName}!`
+                        );
+                        if (outcome.ok) notify(outcome.message);
+                        else setError(outcome.message);
+                        await loadParentThreads();
+                      } catch (err: any) {
+                        setError(err?.message || 'Failed to send message to parent.');
+                      } finally {
+                        setSendingReply(false);
+                      }
+                    }}
+                    className="p-3.5 border-t border-slate-200 flex gap-2"
+                  >
+                    <input
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      placeholder={`Send WhatsApp update to ${active.parentName} regarding ${active.fullName}...`}
+                      className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sendingReply || !replyText.trim()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {sendingReply ? 'Sending...' : 'Send'}
+                    </button>
+                  </form>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

@@ -336,11 +336,16 @@ export const DashboardPage: React.FC = () => {
 
           {canViewAcademics && (role === 'teacher' || (pendingLeavesList || []).length > 0) && (
             <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-slate-900">Pending Leave Requests</h2>
-                <Link to="/attendance?tab=leaves" className="text-xs font-semibold text-emerald-700 hover:underline">
-                  Review →
-                </Link>
+                <div className="flex items-center gap-3">
+                  <Link to="/attendance?tab=messages" className="text-xs font-semibold text-slate-600 hover:underline">
+                    Parent Messages
+                  </Link>
+                  <Link to="/attendance?tab=leaves" className="text-xs font-semibold text-emerald-700 hover:underline">
+                    Review →
+                  </Link>
+                </div>
               </div>
               <div className="divide-y divide-slate-100">
                 {(pendingLeavesList || []).length === 0 ? (
